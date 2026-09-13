@@ -200,6 +200,10 @@ button.gold {
   width: min(96%, 750px);
 }
 
+#weaponSelectionScreen .panel {
+  max-height: 100%;
+}
+
 .arsenal-selector {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -233,6 +237,16 @@ button.gold {
 .arsenal-description {
   margin: 7px 0 12px;
   color: var(--muted);
+  font-size: 13px;
+}
+
+.starting-weapon-stats {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  color: var(--line);
   font-size: 13px;
 }
 

@@ -41,6 +41,23 @@
       </div>
     </section>
 
+    <section id="weaponSelectionScreen" class="screen hidden">
+      <div class="panel weapon-selection-panel">
+        <h2>STARTING WEAPON</h2>
+        <p class="subtitle">Choose one weapon. All six are free. Your permanent upgrades apply.</p>
+        <div id="startingWeaponChoices" class="arsenal-selector" role="group" aria-label="Starting weapon"></div>
+        <div class="arsenal-detail" aria-live="polite">
+          <h3 id="startingWeaponName"></h3>
+          <p id="startingWeaponDescription" class="arsenal-description"></p>
+          <ul id="startingWeaponStats" class="starting-weapon-stats"></ul>
+        </div>
+        <div class="row">
+          <button id="confirmStartButton" type="button">START RUN</button>
+          <button id="weaponSelectionBackButton" class="secondary" type="button">BACK</button>
+        </div>
+      </div>
+    </section>
+
     <section id="shopScreen" class="screen hidden">
       <div class="coin-row">
         <span aria-hidden="true">●</span>

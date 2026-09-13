@@ -69,6 +69,7 @@ function showScreen(id) {
 
 const SCREEN_BY_STATE = Object.freeze({
   [GAME_STATE.MENU]: "menuScreen",
+  [GAME_STATE.WEAPON_SELECTION]: "weaponSelectionScreen",
   [GAME_STATE.PLAYING]: null,
   [GAME_STATE.PAUSED]: null,
   [GAME_STATE.UPGRADE_SELECTION]: null,
@@ -166,7 +167,46 @@ function equipWeapon(weaponId) {
   save.selectedWeapon = weaponId;
   arsenalWeaponId = weaponId;
   persistSave();
-  renderShop();
+}
+
+function renderStartingWeaponSelection() {
+  const choices = document.getElementById("startingWeaponChoices");
+  choices.replaceChildren();
+
+  for (const weapon of Object.values(WEAPON_DEFINITIONS)) {
+    const selected = save.selectedWeapon === weapon.id;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = `arsenal-weapon${selected ? " selected" : ""}`;
+    button.textContent = weapon.shortName;
+    button.setAttribute("aria-label", weapon.name);
+    button.setAttribute("aria-pressed", String(selected));
+    button.addEventListener("click", () => {
+      equipWeapon(weapon.id);
+      renderStartingWeaponSelection();
+      choices.querySelector('[aria-pressed="true"]').focus();
+    });
+    choices.append(button);
+  }
+
+  const weapon = WEAPON_DEFINITIONS[save.selectedWeapon];
+  document.getElementById("startingWeaponName").textContent = weapon.name.toUpperCase();
+  document.getElementById("startingWeaponDescription").textContent = weapon.description;
+  const stats = document.getElementById("startingWeaponStats");
+  stats.replaceChildren();
+  for (const stat of weapon.stats) {
+    const level = save.weaponUpgrades[weapon.id][stat.id];
+    const row = document.createElement("li");
+    row.textContent = `${stat.label} — Lv.${level}: ${formatWeaponStatValue(stat, level)}`;
+    stats.append(row);
+  }
+  document.getElementById("confirmStartButton").textContent = `START WITH ${weapon.shortName}`;
+}
+
+function openStartingWeaponSelection() {
+  renderStartingWeaponSelection();
+  setGameState(GAME_STATE.WEAPON_SELECTION);
+  document.querySelector('#startingWeaponChoices [aria-pressed="true"]').focus();
 }
 
 function upgradeWeaponStat(weaponId, statId) {
@@ -258,7 +298,10 @@ function renderArsenal() {
   equip.disabled = equipped;
   equip.textContent = equipped ? "EQUIPPED" : "EQUIP — FREE";
   equip.setAttribute("aria-label", `${equip.textContent} ${weapon.name}`);
-  equip.addEventListener("click", () => equipWeapon(weapon.id));
+  equip.addEventListener("click", () => {
+    equipWeapon(weapon.id);
+    renderShop();
+  });
 
   detail.append(title, description, statList, equip);
   shopContent.append(selector, detail);
@@ -1238,11 +1281,14 @@ window.addEventListener("keydown", event => {
   const token = keyboardToken(event);
   keys.add(token);
 
-  if (["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Space"].includes(token)) {
+  if (!gameState.is(GAME_STATE.WEAPON_SELECTION)
+    && ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Space"].includes(token)) {
     event.preventDefault();
   }
 
-  if (event.key === "Escape" && gameState.is(GAME_STATE.PLAYING)) openMenu();
+  if (event.key === "Escape" && (
+    gameState.is(GAME_STATE.PLAYING) || gameState.is(GAME_STATE.WEAPON_SELECTION)
+  )) openMenu();
 });
 
 window.addEventListener("keyup", event => {
@@ -1254,7 +1300,9 @@ document.addEventListener("visibilitychange", () => {
   if (document.hidden) clearInput();
 });
 
-document.getElementById("startButton").addEventListener("click", startRun);
+document.getElementById("startButton").addEventListener("click", openStartingWeaponSelection);
+document.getElementById("confirmStartButton").addEventListener("click", startRun);
+document.getElementById("weaponSelectionBackButton").addEventListener("click", openMenu);
 document.getElementById("shopButton").addEventListener("click", openShop);
 document.getElementById("statsButton").addEventListener("click", openStats);
 document.getElementById("quitButton").addEventListener("click", () => {
@@ -1263,7 +1311,7 @@ document.getElementById("quitButton").addEventListener("click", () => {
 document.getElementById("shopBackButton").addEventListener("click", openMenu);
 document.getElementById("statsBackButton").addEventListener("click", openMenu);
 document.getElementById("quitBackButton").addEventListener("click", openMenu);
-document.getElementById("retryButton").addEventListener("click", startRun);
+document.getElementById("retryButton").addEventListener("click", openStartingWeaponSelection);
 document.getElementById("gameOverShopButton").addEventListener("click", openShop);
 document.getElementById("mainMenuButton").addEventListener("click", openMenu);
 document.getElementById("winMenuButton").addEventListener("click", openMenu);
