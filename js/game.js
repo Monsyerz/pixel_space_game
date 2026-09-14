@@ -13,17 +13,19 @@ const statsList = document.getElementById("statsList");
 const {
   createDifficultyManager,
   createEncounterManager,
-  createWeaponRuntime,
+  createRunWeaponInventory,
   ENCOUNTER_DEFINITIONS,
   formatRunDistance,
   formatRunTime,
   GAME_STATE,
+  MAX_RUN_WEAPONS,
   SHOP_ITEMS,
   entities,
   gameState,
   setGameState,
   storage,
   WEAPON_DEFINITIONS,
+  WEAPON_DROP_CHANCE,
   WEAPON_UPGRADE_COSTS
 } = window.PSA;
 
@@ -49,7 +51,7 @@ let lightningEffects = [];
 let blastEffects = [];
 let boss = null;
 let player = null;
-let activeWeapon = createWeaponRuntime("laser", save?.weaponUpgrades);
+const runWeaponInventory = createRunWeaponInventory();
 let arsenalWeaponId = save.selectedWeapon;
 let runCoins = 0;
 let message = "";
@@ -94,6 +96,8 @@ function updateCoinDisplays() {
 }
 
 function openMenu() {
+  runWeaponInventory.reset();
+  drops = drops.filter(drop => drop.type !== "weapon");
   setGameState(GAME_STATE.MENU);
   updateCoinDisplays();
 }
@@ -393,7 +397,8 @@ function initStars() {
 function startRun() {
   difficultyManager.reset();
   encounterManager.reset();
-  activeWeapon = createWeaponRuntime(save.selectedWeapon, save.weaponUpgrades);
+  runWeaponInventory.reset();
+  runWeaponInventory.add(save.selectedWeapon, save.weaponUpgrades);
   runCoins = 0;
   player = entities.createPlayer(W, H);
   pointer.active = false;
@@ -432,7 +437,6 @@ function fireProjectileWeapon(weapon) {
     bullets.push(entities.createPlayerProjectile(player, weapon, angle));
   }
 
-  player.fireCooldown = weapon.fireCooldown;
   return true;
 }
 
@@ -477,15 +481,23 @@ function fireLightningWeapon(weapon) {
   }
 
   if (struckTargets.size === 0) return false;
-  player.fireCooldown = weapon.fireCooldown;
   return true;
 }
 
 function firePlayer() {
-  if (activeWeapon.kind === "lightning") {
-    return fireLightningWeapon(activeWeapon);
+  let fired = false;
+  for (const entry of runWeaponInventory.getWeapons()) {
+    if (entry.fireCooldown > 0) continue;
+    const weapon = entry.weapon;
+    const didFire = weapon.kind === "lightning"
+      ? fireLightningWeapon(weapon)
+      : fireProjectileWeapon(weapon);
+    if (didFire) {
+      entry.fireCooldown = weapon.fireCooldown;
+      fired = true;
+    }
   }
-  return fireProjectileWeapon(activeWeapon);
+  return fired;
 }
 
 function validTargets() {
@@ -652,7 +664,31 @@ function dropUpgrade(x, y) {
   drops.push(entities.createDrop(x, y, type));
 }
 
-function applyDrop(type) {
+function dropWeapon(x, y) {
+  if (Math.random() >= WEAPON_DROP_CHANCE) return;
+  const weaponIds = Object.keys(WEAPON_DEFINITIONS);
+  const weaponId = weaponIds[Math.floor(Math.random() * weaponIds.length)];
+  // Leave any coin/heal pickup from the same enemy visible beside the weapon.
+  const offsetX = x > W - 38 ? x - 24 : x + 24;
+  const dropX = Math.max(14, Math.min(W - 14, offsetX));
+  drops.push(entities.createDrop(dropX, Math.max(30, y), "weapon", weaponId));
+}
+
+function applyDrop(type, weaponId = null) {
+  if (!gameState.is(GAME_STATE.PLAYING)) return;
+
+  if (type === "weapon") {
+    const alreadyOwned = runWeaponInventory.has(weaponId);
+    const entry = runWeaponInventory.collect(weaponId, save.weaponUpgrades);
+    if (!entry) return;
+    message = alreadyOwned
+      ? `${entry.weapon.shortName} +${entry.temporaryLevel} (DUPLICATE)`
+      : `NEW WEAPON: ${entry.weapon.shortName}`;
+    messageTimer = 1.8;
+    updateHud();
+    return;
+  }
+
   if (type === "coin") {
     addCoins(5);
     message = "+5 COINS";
@@ -732,6 +768,7 @@ function killEnemy(index) {
   const enemy = enemies[index];
   explode(enemy.x, enemy.y, 12);
   dropUpgrade(enemy.x, enemy.y);
+  dropWeapon(enemy.x, enemy.y);
   enemies.splice(index, 1);
   save.totalKills++;
   difficultyManager.addScore(enemy.scoreValue);
@@ -760,6 +797,8 @@ function endRun() {
   document.getElementById("gameOverTimeText").textContent = `SURVIVAL TIME: ${formatRunTime(runMetrics.survivalTime)}`;
   document.getElementById("runCoinsText").textContent = `RUN COINS: ${runCoins}`;
   document.getElementById("totalCoinsText").textContent = `TOTAL COINS: ${save.coins}`;
+  runWeaponInventory.reset();
+  drops = drops.filter(drop => drop.type !== "weapon");
   setGameState(GAME_STATE.GAME_OVER);
 }
 
@@ -774,7 +813,7 @@ function updateStars(dt) {
 }
 
 function updatePlayer(dt) {
-  player.fireCooldown -= dt;
+  for (const entry of runWeaponInventory.getWeapons()) entry.fireCooldown -= dt;
   player.invincible -= dt;
   messageTimer -= dt;
 
@@ -798,7 +837,7 @@ function updatePlayer(dt) {
   player.x = Math.max(22, Math.min(W - 22, player.x));
   player.y = Math.max(115, Math.min(H - 42, player.y));
 
-  if ((pointer.active || keys.has("Space")) && player.fireCooldown <= 0) {
+  if (pointer.active || keys.has("Space")) {
     firePlayer();
   }
 }
@@ -941,6 +980,7 @@ function updateBoss(dt) {
 }
 
 function updateDrops(dt) {
+  if (!gameState.is(GAME_STATE.PLAYING)) return;
   for (const drop of drops) {
     if (drop.dead) continue;
     drop.age += dt;
@@ -948,7 +988,7 @@ function updateDrops(dt) {
     drop.x += Math.sin(drop.age * 5) * 28 * dt;
     if (entities.hit(drop, player)) {
       drop.dead = true;
-      applyDrop(drop.type);
+      applyDrop(drop.type, drop.weaponId);
     }
   }
 
@@ -1078,16 +1118,29 @@ function drawBoss() {
 function drawDrop(drop) {
   const labels = { heal: "+", coin: "$" };
   const colors = { heal: "#ff6a87", coin: "#ffd34e" };
+  const weapon = drop.type === "weapon" ? WEAPON_DEFINITIONS[drop.weaponId] : null;
+  if (drop.type === "weapon" && !weapon) return;
+  const color = weapon ? weapon.projectileColor || weapon.effectColor : colors[drop.type];
   ctx.fillStyle = "#07101e";
   ctx.fillRect(Math.round(drop.x - 10), Math.round(drop.y - 10), 20, 20);
-  ctx.strokeStyle = colors[drop.type];
+  ctx.strokeStyle = color;
   ctx.lineWidth = 2;
   ctx.strokeRect(Math.round(drop.x - 10), Math.round(drop.y - 10), 20, 20);
-  ctx.fillStyle = colors[drop.type];
+  ctx.fillStyle = color;
   ctx.font = "bold 15px Courier New";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText(labels[drop.type], Math.round(drop.x), Math.round(drop.y + 1));
+  ctx.fillText(weapon ? "W" : labels[drop.type], Math.round(drop.x), Math.round(drop.y + 1));
+  if (weapon) {
+    ctx.font = "bold 11px Courier New";
+    const width = ctx.measureText(weapon.shortName).width;
+    const x = Math.round(Math.max(width / 2 + 2, Math.min(W - width / 2 - 2, drop.x)));
+    const y = Math.round(drop.y - 20);
+    ctx.fillStyle = "#07101e";
+    ctx.fillRect(x - width / 2 - 2, y - 7, width + 4, 14);
+    ctx.fillStyle = color;
+    ctx.fillText(weapon.shortName, x, y);
+  }
 }
 
 function drawProjectiles() {
@@ -1220,7 +1273,14 @@ function updateHud() {
   document.getElementById("hpText").textContent = `HP ${Math.max(0, player.hp)}/${player.maxHp}`;
   document.getElementById("scoreText").textContent = `SCORE ${runMetrics.score.toLocaleString("en-US")}`;
   document.getElementById("multiplierText").textContent = `MULTIPLIER x${runMetrics.multiplier}`;
-  document.getElementById("upgradeText").textContent = `WEAPON ${activeWeapon.name.toUpperCase()}`;
+  const weaponNames = runWeaponInventory.getWeapons().map(entry => (
+    `${entry.weapon.name.toUpperCase()} +${entry.temporaryLevel}`
+  ));
+  const weaponText = document.getElementById("upgradeText");
+  weaponText.textContent = weaponNames.length === 1
+    ? `WEAPON ${weaponNames[0]}`
+    : `WEAPONS ${weaponNames.length}/${MAX_RUN_WEAPONS}`;
+  weaponText.title = weaponNames.join(", ");
   document.getElementById("runStatusText").textContent = `TIME ${formatRunTime(runMetrics.survivalTime)} • COINS ${save.coins}`;
 }
 

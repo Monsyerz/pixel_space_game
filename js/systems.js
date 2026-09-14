@@ -2,7 +2,7 @@
   "use strict";
 
   const PSA = global.PSA;
-  const { ENDLESS_BALANCE, WEAPON_DEFINITIONS } = PSA;
+  const { ENDLESS_BALANCE, LASER_MILESTONE, MAX_RUN_WEAPONS, TEMPORARY_WEAPON_SCALING, WEAPON_DEFINITIONS } = PSA;
   const validStates = new Set(Object.values(PSA.GAME_STATE));
   let currentState = null;
   let stateChangeHandler = null;
@@ -44,7 +44,7 @@
     return stat.values[safeLevel - 1];
   };
 
-  PSA.createWeaponRuntime = function createWeaponRuntime(weaponId, weaponUpgrades) {
+  PSA.createWeaponRuntime = function createWeaponRuntime(weaponId, weaponUpgrades, temporaryLevel = 0) {
     const definition = WEAPON_DEFINITIONS[weaponId] || WEAPON_DEFINITIONS.laser;
     const savedLevels = weaponUpgrades?.[definition.id] || {};
     const upgradeLevels = {};
@@ -58,6 +58,25 @@
       runtime[stat.property] = stat.values[level - 1];
     }
 
+    const runLevel = Number.isFinite(Number(temporaryLevel))
+      ? Math.max(0, Math.floor(Number(temporaryLevel)))
+      : 0;
+    if (runLevel > 0) {
+      for (const [property, bonus] of Object.entries(TEMPORARY_WEAPON_SCALING.statBonusesPerLevel)) {
+        if (Number.isFinite(runtime[property])) runtime[property] *= 1 + runLevel * bonus;
+      }
+      // Divide by the fire-rate bonus so cooldown never approaches zero by subtraction.
+      runtime.fireCooldown = Math.max(
+        TEMPORARY_WEAPON_SCALING.minimumFireCooldown,
+        runtime.fireCooldown / (1 + runLevel * TEMPORARY_WEAPON_SCALING.fireRateBonusPerLevel)
+      );
+    }
+
+    // Derive the run-only bonus from the counter; never accumulate it on saved stats.
+    if (runtime.id === "laser" && runLevel >= LASER_MILESTONE.temporaryLevel) {
+      runtime.penetration += LASER_MILESTONE.penetrationBonus;
+    }
+
     if (runtime.projectileSize) {
       runtime.projectileWidth = runtime.projectileSize;
       runtime.projectileHeight = runtime.projectileSize;
@@ -65,6 +84,58 @@
 
     runtime.upgradeLevels = Object.freeze(upgradeLevels);
     return Object.freeze(runtime);
+  };
+
+  PSA.createRunWeaponInventory = function createRunWeaponInventory() {
+    let weapons = Object.freeze([]);
+
+    function has(weaponId) {
+      return weapons.some(entry => entry.weapon.id === weaponId);
+    }
+
+    function add(weaponId, weaponUpgrades) {
+      if (typeof weaponId !== "string"
+        || !Object.prototype.hasOwnProperty.call(WEAPON_DEFINITIONS, weaponId)
+        || has(weaponId)
+        || weapons.length >= MAX_RUN_WEAPONS) return false;
+
+      // Keep the saved stat snapshot separate from this run's mutable firing timer.
+      const entry = {
+        weapon: PSA.createWeaponRuntime(weaponId, weaponUpgrades),
+        fireCooldown: 0,
+        temporaryLevel: 0
+      };
+      weapons = Object.freeze([...weapons, entry]);
+      return true;
+    }
+
+    function collect(weaponId, weaponUpgrades) {
+      const existing = weapons.find(entry => entry.weapon.id === weaponId);
+      if (existing) {
+        existing.temporaryLevel++;
+        // Rebuild from the permanent snapshot; preserve the pending firing timer.
+        existing.weapon = PSA.createWeaponRuntime(
+          weaponId,
+          { [weaponId]: existing.weapon.upgradeLevels },
+          existing.temporaryLevel
+        );
+        return existing;
+      }
+      if (!add(weaponId, weaponUpgrades)) return null;
+      return weapons[weapons.length - 1];
+    }
+
+    return Object.freeze({
+      has,
+      add,
+      collect,
+      getWeapons() {
+        return weapons;
+      },
+      reset() {
+        weapons = Object.freeze([]);
+      }
+    });
   };
 
   PSA.createDifficultyManager = function createDifficultyManager() {

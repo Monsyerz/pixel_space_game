@@ -36,6 +36,25 @@
   PSA.SAVE_VERSION = 3;
 
   PSA.WEAPON_UPGRADE_COSTS = Object.freeze([100, 250, 500, 1000]);
+  PSA.MAX_RUN_WEAPONS = 6;
+  PSA.WEAPON_DROP_CHANCE = 0.03;
+
+  PSA.LASER_MILESTONE = Object.freeze({
+    temporaryLevel: 10,
+    penetrationBonus: 2
+  });
+
+  PSA.TEMPORARY_WEAPON_SCALING = Object.freeze({
+    // Additive bonuses per +, applied to permanent stats without compounding.
+    statBonusesPerLevel: Object.freeze({
+      damage: 0.05,
+      splashDamage: 0.05,
+      projectileSpeed: 0.02,
+      range: 0.02
+    }),
+    fireRateBonusPerLevel: 0.02,
+    minimumFireCooldown: 0.04 // Seconds; at most 25 shots per second per weapon.
+  });
 
   PSA.LEGACY_WEAPON_IDS = Object.freeze({
     "weapon-pulse-blaster": "laser",

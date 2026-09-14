@@ -336,12 +336,24 @@ Stop after this task.
 
 ## Current status
 
-This file is the development plan. Task 4A is implemented on `GPT_TEST_BRANCH` and ready for review.
+This file is the development plan. Tasks 4A, 4B, 4C, and 4D are complete and approved on `GPT_TEST_BRANCH`. Task 4E is complete and ready for review.
 
 4A adds a pre-run selection screen reached through START GAME and TRY AGAIN. All six weapons are free, exactly one is selected, and the existing permanent weapon statistics apply when the run starts. The selected weapon is shared with the arsenal and saved using the existing save format.
 
 Verified in an isolated browser session using `file://`: all six starting weapons, single-weapon firing, permanent statistics, arsenal equip/upgrade integration, saved selection after reload, legacy saves, death/retry, keyboard and mouse controls, and emulated touch controls. JavaScript syntax and diff checks passed. A physical touchscreen playthrough remains a manual check.
 
-Tasks 4B–4K have not started. Continue only after separate approval.
+4B is complete: the temporary run inventory starts with one selected weapon, holds up to six unique types with independent existing firing behavior, and is cleared on death, exit to the menu, or a new run. It is not stored in localStorage.
 
-`NEXT TASK: 4B — Run Weapon Inventory (requires separate approval)`
+4C is complete: enemies can drop any of the six weapons at a configurable 3% chance, independently of coin/heal drops. New weapons join the run using their permanent upgrades; duplicate pickups increase only that weapon's temporary `+` counter. Weapon pickups and counters reset with the run.
+
+4D is complete: `TEMPORARY_WEAPON_SCALING` configures additive bonuses of 5% direct/splash damage and 2% projectile speed or targeting range per `+`. Fire cooldown is the permanent cooldown divided by `1 + 0.02 * temporaryLevel`, with a 0.04-second floor. Duplicate pickups rebuild only that weapon's runtime from its permanent upgrade snapshot and preserve its pending firing timer. Bonuses apply to subsequent attacks without compounding. Pellet/chain/penetration counts, spread, projectile lifetime/size, and blast/splash radii retain their existing behavior. Permanent upgrades and save data are unchanged; no milestones or later progression systems were added.
+
+4D verification passed: all six weapons at all five permanent upgrade levels retain identical `+0` stats; `+1` through `+10` scale correctly and high levels retain safe cooldowns. Isolated browser checks covered independent duplicate pickups, upgraded combat damage, permanent upgrades on new pickups, six simultaneous weapons with independent cooldowns, death/menu/new-run/reload resets, no temporary localStorage writes, weapon/coin/heal drops, keyboard/mouse/emulated touch controls, and no console errors. JavaScript syntax checks and `git diff --check` passed; the implementation diff was reviewed. Physical touchscreen gameplay and longer-run balance feel remain manual checks.
+
+4E is complete: the Laser-only `LASER_MILESTONE` config grants two additional penetration targets at temporary `+10` and above. The runtime adds this bonus once on top of permanent penetration, alongside unchanged 4D scaling. Existing projectiles retain their original penetration; newly fired Laser shots receive the bonus. The existing HUD/pickup feedback shows the temporary `+` value. No milestone state is saved, and no other weapon or higher milestone was added.
+
+4E verification passed: `+9` has no bonus; `+10`, `+11`, and higher levels retain exactly two extra targets across all five permanent penetration levels. Browser collision tests confirmed 1/3/5 base targets become 3/5/7 at the milestone. Death, menu exit, new run, and reload clear the effect while permanent upgrades survive. Weapon/coin/heal drops, 4D scaling, six simultaneous weapons with independent cooldowns, keyboard/mouse/emulated touch, and console checks passed. JavaScript syntax checks and `git diff --check` passed; the diff was reviewed. Physical touchscreen gameplay and the milestone's feel in a longer run remain manual checks.
+
+Tasks 4F–4K have not started. Continue only after separate approval.
+
+`NEXT TASK: 4F — EXP System (requires separate approval; not started)`

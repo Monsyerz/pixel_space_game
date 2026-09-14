@@ -12,7 +12,6 @@
       hp: 5,
       maxHp: 5,
       speed: 330,
-      fireCooldown: 0,
       invincible: 0
     };
   }
@@ -97,8 +96,8 @@
     };
   }
 
-  function createDrop(x, y, type) {
-    return { x, y, type, w: 20, h: 20, speed: 95, age: 0 };
+  function createDrop(x, y, type, weaponId = null) {
+    return { x, y, type, weaponId, w: 20, h: 20, speed: 95, age: 0 };
   }
 
   function createParticle(x, y) {
