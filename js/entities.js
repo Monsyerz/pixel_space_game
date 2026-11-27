@@ -79,6 +79,8 @@
       maxHp: hp,
       dir: 1,
       speed: 100 * Math.min(1.25, 1 + (difficulty - 1) * 0.03),
+      phase: 1,
+      narrowVolley: false,
       shootTimer: 0.8,
       age: 0
     };

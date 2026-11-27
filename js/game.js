@@ -960,20 +960,30 @@ function resolvePlayerBulletHits() {
 function updateBoss(dt) {
   if (!boss) return;
 
+  if (boss.phase === 1 && boss.hp <= boss.maxHp / 2) {
+    boss.phase = 2;
+    boss.shootTimer = 1.25;
+    message = "BOSS OVERDRIVE";
+    messageTimer = 1.25;
+  }
+
   boss.age += dt;
-  boss.x += boss.dir * boss.speed * dt;
-  if (boss.x < 90 || boss.x > W - 90) boss.dir *= -1;
+  const speedMultiplier = boss.phase === 2 ? 1.25 : 1;
+  boss.x = Math.max(90, Math.min(W - 90, boss.x + boss.dir * boss.speed * speedMultiplier * dt));
+  if (boss.x === 90 || boss.x === W - 90) boss.dir = boss.x === 90 ? 1 : -1;
   boss.shootTimer -= dt;
 
   if (boss.shootTimer <= 0) {
-    const count = 3 + Math.min(4, Math.floor(runMetrics.difficulty / 2));
-    for (let i = 0; i < count; i++) {
-      const spread = (i - (count - 1) / 2) * 0.18;
-      if (enemyBullets.length < difficultyManager.settings.maximumEnemyBullets) {
-        shootAtPlayer(boss, difficultyManager.settings.enemyProjectileSpeed, spread);
-      }
+    const narrow = boss.phase === 2 && boss.narrowVolley;
+    const count = narrow ? 3 : 3 + Math.min(4, Math.floor(runMetrics.difficulty / 2));
+    const step = narrow ? 0.09 : boss.phase === 2 ? 0.27 : 0.18;
+    const projectileSpeed = difficultyManager.settings.enemyProjectileSpeed * (narrow ? 1.12 : 1);
+    for (let i = 0; i < count && enemyBullets.length < difficultyManager.settings.maximumEnemyBullets; i++) {
+      shootAtPlayer(boss, projectileSpeed, (i - (count - 1) / 2) * step);
     }
-    boss.shootTimer = Math.max(0.5, 1.05 - (runMetrics.difficulty - 1) * 0.06);
+    boss.narrowVolley = !boss.narrowVolley && boss.phase === 2;
+    const cooldown = Math.max(0.5, 1.05 - (runMetrics.difficulty - 1) * 0.06);
+    boss.shootTimer = boss.phase === 2 ? Math.max(0.5, cooldown * 0.85) : cooldown;
   }
 
   if (entities.hit(boss, player)) damagePlayer(2);
@@ -1097,7 +1107,7 @@ function drawBoss() {
 
   const x = Math.round(boss.x);
   const y = Math.round(boss.y);
-  ctx.fillStyle = "#bc3fff";
+  ctx.fillStyle = boss.phase === 2 ? "#ff6b42" : "#bc3fff";
   ctx.fillRect(x - 42, y - 20, 84, 40);
   ctx.fillRect(x - 56, y - 8, 112, 25);
   ctx.fillStyle = "#f8d7ff";
@@ -1113,6 +1123,8 @@ function drawBoss() {
   ctx.fillRect(150, 54, Math.max(0, 500 * boss.hp / boss.maxHp), 12);
   ctx.strokeStyle = "#ffd7e4";
   ctx.strokeRect(149.5, 53.5, 501, 13);
+  ctx.fillStyle = "#ffd7e4";
+  ctx.fillRect(399, 54, 2, 12);
 }
 
 function drawDrop(drop) {
