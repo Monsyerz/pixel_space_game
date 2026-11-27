@@ -64,7 +64,8 @@
       shootTimer: options.shootTimer ?? 1.1 + Math.random() * 1.5,
       fireRateMultiplier: options.fireRateMultiplier ?? 1,
       scoreValue: options.scoreValue ?? 100,
-      elite: Boolean(options.elite)
+      elite: Boolean(options.elite),
+      lockedTarget: null
     };
   }
 

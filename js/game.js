@@ -533,8 +533,8 @@ function spawnBoss() {
   messageTimer = 1.5;
 }
 
-function shootAtPlayer(source, speed = 230, spread = 0) {
-  enemyBullets.push(entities.createEnemyBullet(source, player, speed, spread));
+function shootAtPlayer(source, speed = 230, spread = 0, target = player) {
+  enemyBullets.push(entities.createEnemyBullet(source, target, speed, spread));
 }
 
 function encounterEnemyCount(definition) {
@@ -584,8 +584,8 @@ function spawnEncounterEnemy(definition, runtime) {
     hp: elite ? 3 : 2,
     w: elite ? 34 : undefined,
     h: elite ? 28 : undefined,
-    shootTimer: elite ? 0.7 : undefined,
-    fireRateMultiplier: elite ? 0.62 : definition.pattern === "heavy" ? 0.85 : 1,
+    shootTimer: elite ? 0.85 : undefined,
+    fireRateMultiplier: definition.pattern === "heavy" ? 0.85 : 1,
     scoreValue: elite ? 350 : 100,
     elite
   });
@@ -664,8 +664,8 @@ function dropUpgrade(x, y) {
   drops.push(entities.createDrop(x, y, type));
 }
 
-function dropWeapon(x, y) {
-  if (Math.random() >= WEAPON_DROP_CHANCE) return;
+function dropWeapon(x, y, guaranteed = false) {
+  if (!guaranteed && Math.random() >= WEAPON_DROP_CHANCE) return;
   const weaponIds = Object.keys(WEAPON_DEFINITIONS);
   const weaponId = weaponIds[Math.floor(Math.random() * weaponIds.length)];
   // Leave any coin/heal pickup from the same enemy visible beside the weapon.
@@ -768,7 +768,7 @@ function killEnemy(index) {
   const enemy = enemies[index];
   explode(enemy.x, enemy.y, 12);
   dropUpgrade(enemy.x, enemy.y);
-  dropWeapon(enemy.x, enemy.y);
+  dropWeapon(enemy.x, enemy.y, enemy.elite);
   enemies.splice(index, 1);
   save.totalKills++;
   difficultyManager.addScore(enemy.scoreValue);
@@ -900,6 +900,32 @@ function updateEnemyBullets(dt) {
   ));
 }
 
+function updateEliteAttack(enemy, dt) {
+  if (enemy.y <= 36 || enemy.y >= player.y - 52) {
+    enemy.lockedTarget = null;
+    enemy.shootTimer = Math.max(enemy.shootTimer, 0.45);
+    return;
+  }
+
+  enemy.shootTimer -= dt;
+  if (enemy.shootTimer > 0) return;
+
+  if (!enemy.lockedTarget) {
+    enemy.lockedTarget = { x: player.x, y: player.y };
+    enemy.shootTimer = 0.55;
+    return;
+  }
+
+  const { maximumEnemyBullets, enemyProjectileSpeed } = difficultyManager.settings;
+  if (enemyBullets.length + 3 <= maximumEnemyBullets) {
+    for (const spread of [-0.12, 0, 0.12]) {
+      shootAtPlayer(enemy, enemyProjectileSpeed, spread, enemy.lockedTarget);
+    }
+  }
+  enemy.lockedTarget = null;
+  enemy.shootTimer = 1.15;
+}
+
 function updateEnemies(dt) {
   for (const enemy of enemies) {
     enemy.age += dt;
@@ -909,7 +935,9 @@ function updateEnemies(dt) {
       enemy.x = enemy.baseX + Math.sin(enemy.age * 4.2) * 75;
     }
 
-    if (enemy.type === "shooter") {
+    if (enemy.elite) {
+      updateEliteAttack(enemy, dt);
+    } else if (enemy.type === "shooter") {
       enemy.shootTimer -= dt;
       if (enemy.shootTimer <= 0 && enemy.y > 20) {
         if (enemyBullets.length < difficultyManager.settings.maximumEnemyBullets) {
@@ -1088,6 +1116,15 @@ function drawEnemy(enemy) {
   ctx.fillRect(x + 2, y - 5, 4, 4);
 
   if (enemy.elite) {
+    if (enemy.lockedTarget) {
+      ctx.strokeStyle = "#ffab55";
+      ctx.setLineDash([6, 9]);
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(enemy.lockedTarget.x, enemy.lockedTarget.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
     ctx.strokeStyle = "#ffe45c";
     ctx.lineWidth = 3;
     ctx.strokeRect(x - enemy.w / 2 - 4, y - enemy.h / 2 - 4, enemy.w + 8, enemy.h + 8);
