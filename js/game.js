@@ -1434,7 +1434,18 @@ document.getElementById("quitButton").addEventListener("click", () => {
 document.getElementById("shopBackButton").addEventListener("click", openMenu);
 document.getElementById("statsBackButton").addEventListener("click", openMenu);
 document.getElementById("quitBackButton").addEventListener("click", openMenu);
-document.getElementById("pauseButton").addEventListener("click", togglePause);
+const pauseButton = document.getElementById("pauseButton");
+function pauseFromButton() {
+  if (gameState.is(GAME_STATE.PLAYING)) setGameState(GAME_STATE.PAUSED);
+}
+
+pauseButton.addEventListener("click", pauseFromButton);
+pauseButton.addEventListener("pointerup", event => {
+  if (event.pointerType === "touch"
+    && document.elementFromPoint(event.clientX, event.clientY) === pauseButton) {
+    pauseFromButton();
+  }
+});
 document.getElementById("resumeButton").addEventListener("click", togglePause);
 document.getElementById("endRunButton").addEventListener("click", endRun);
 document.getElementById("retryButton").addEventListener("click", openStartingWeaponSelection);
