@@ -896,6 +896,7 @@ function updateEnemyBullets(dt) {
 
   enemyBullets = enemyBullets.filter(bullet => (
     !bullet.dead
+    && bullet.y > -40
     && bullet.y < H + 40
     && bullet.x > -40
     && bullet.x < W + 40
@@ -953,6 +954,7 @@ function updateEnemies(dt) {
       enemy.dead = true;
       damagePlayer(1);
       explode(enemy.x, enemy.y, 10);
+      if (!gameState.is(GAME_STATE.PLAYING)) break;
     }
 
     if (enemy.y > H + 35) enemy.dead = true;
@@ -1062,8 +1064,8 @@ function update(dt) {
   if (!gameState.is(GAME_STATE.PLAYING)) return;
   if (!boss) encounterManager.update(dt, encounterContext);
   updateEnemies(dt);
-  resolvePlayerBulletHits();
   if (!gameState.is(GAME_STATE.PLAYING)) return;
+  resolvePlayerBulletHits();
   updateBoss(dt);
   updateDrops(dt);
   updateParticles(dt);
