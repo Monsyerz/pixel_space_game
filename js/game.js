@@ -73,7 +73,7 @@ const SCREEN_BY_STATE = Object.freeze({
   [GAME_STATE.MENU]: "menuScreen",
   [GAME_STATE.WEAPON_SELECTION]: "weaponSelectionScreen",
   [GAME_STATE.PLAYING]: null,
-  [GAME_STATE.PAUSED]: null,
+  [GAME_STATE.PAUSED]: "pauseScreen",
   [GAME_STATE.UPGRADE_SELECTION]: null,
   [GAME_STATE.EVENT]: null,
   [GAME_STATE.GAME_OVER]: "gameOverScreen",
@@ -84,9 +84,11 @@ const SCREEN_BY_STATE = Object.freeze({
   [GAME_STATE.QUIT]: "quitScreen"
 });
 
-gameState.onChange(nextState => {
+gameState.onChange((nextState, previousState) => {
   if (nextState !== GAME_STATE.PLAYING) clearInput();
   showScreen(SCREEN_BY_STATE[nextState] ?? null);
+  if (nextState === GAME_STATE.PAUSED) document.getElementById("resumeButton").focus();
+  if (nextState === GAME_STATE.PLAYING && previousState === GAME_STATE.PAUSED) canvas.focus();
 });
 
 function updateCoinDisplays() {
@@ -1046,6 +1048,7 @@ function updateParticles(dt) {
 }
 
 function update(dt) {
+  if (gameState.is(GAME_STATE.PAUSED)) return;
   updateStars(dt);
 
   if (!gameState.is(GAME_STATE.PLAYING) || !player) return;
@@ -1303,7 +1306,7 @@ function drawMessage() {
 function draw() {
   drawBackground();
 
-  if (![GAME_STATE.PLAYING, GAME_STATE.GAME_OVER, GAME_STATE.VICTORY].includes(gameState.current)) return;
+  if (![GAME_STATE.PLAYING, GAME_STATE.PAUSED, GAME_STATE.GAME_OVER, GAME_STATE.VICTORY].includes(gameState.current)) return;
 
   drawProjectiles();
   for (const enemy of enemies) drawEnemy(enemy);
@@ -1350,7 +1353,7 @@ function canvasPoint(event) {
 }
 
 function releasePointer(event) {
-  if (event) event.preventDefault();
+  if (event?.cancelable) event.preventDefault();
   pointer.active = false;
 }
 
@@ -1384,20 +1387,27 @@ canvas.addEventListener("pointermove", event => {
 
 canvas.addEventListener("pointerup", releasePointer, { passive: false });
 canvas.addEventListener("pointercancel", releasePointer, { passive: false });
+canvas.addEventListener("lostpointercapture", releasePointer);
 canvas.addEventListener("contextmenu", event => event.preventDefault());
+
+function togglePause() {
+  if (gameState.is(GAME_STATE.PLAYING)) setGameState(GAME_STATE.PAUSED);
+  else if (gameState.is(GAME_STATE.PAUSED)) setGameState(GAME_STATE.PLAYING);
+}
 
 window.addEventListener("keydown", event => {
   const token = keyboardToken(event);
   keys.add(token);
 
-  if (!gameState.is(GAME_STATE.WEAPON_SELECTION)
+  if (gameState.is(GAME_STATE.PLAYING)
     && ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Space"].includes(token)) {
     event.preventDefault();
   }
 
-  if (event.key === "Escape" && (
-    gameState.is(GAME_STATE.PLAYING) || gameState.is(GAME_STATE.WEAPON_SELECTION)
-  )) openMenu();
+  if (!event.repeat && (token === "p" || token === "Escape")) {
+    if (token === "Escape" && gameState.is(GAME_STATE.WEAPON_SELECTION)) openMenu();
+    else togglePause();
+  }
 });
 
 window.addEventListener("keyup", event => {
@@ -1406,7 +1416,9 @@ window.addEventListener("keyup", event => {
 
 window.addEventListener("blur", clearInput);
 document.addEventListener("visibilitychange", () => {
-  if (document.hidden) clearInput();
+  if (document.hidden && gameState.is(GAME_STATE.PLAYING)) {
+    setGameState(GAME_STATE.PAUSED);
+  }
 });
 
 document.getElementById("startButton").addEventListener("click", openStartingWeaponSelection);
@@ -1420,6 +1432,9 @@ document.getElementById("quitButton").addEventListener("click", () => {
 document.getElementById("shopBackButton").addEventListener("click", openMenu);
 document.getElementById("statsBackButton").addEventListener("click", openMenu);
 document.getElementById("quitBackButton").addEventListener("click", openMenu);
+document.getElementById("pauseButton").addEventListener("click", togglePause);
+document.getElementById("resumeButton").addEventListener("click", togglePause);
+document.getElementById("endRunButton").addEventListener("click", endRun);
 document.getElementById("retryButton").addEventListener("click", openStartingWeaponSelection);
 document.getElementById("gameOverShopButton").addEventListener("click", openShop);
 document.getElementById("mainMenuButton").addEventListener("click", openMenu);

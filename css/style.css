@@ -382,6 +382,16 @@ button.gold {
   font-size: clamp(10px, 2.4vw, 16px);
 }
 
+#pauseButton {
+  position: absolute;
+  top: max(36px, calc(env(safe-area-inset-top) + 28px));
+  right: 10px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 8px;
+  pointer-events: auto;
+}
+
 #hudBottom {
   position: absolute;
   right: 10px;
