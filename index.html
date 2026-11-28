@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#050711">
   <title>Pixel Space Assault</title>
+  <link rel="icon" href="data:,">
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -28,6 +29,7 @@
     </div>
 
     <section id="menuScreen" class="screen">
+      <button id="accountButton" class="secondary" type="button">ACCOUNT</button>
       <div class="coin-row">
         <span aria-hidden="true">●</span>
         <span class="coinValue">0</span>
@@ -39,6 +41,30 @@
         <button id="shopButton" class="gold" type="button">HANGAR</button>
         <button id="statsButton" class="secondary" type="button">STATS</button>
         <button id="quitButton" class="danger" type="button">QUIT</button>
+      </div>
+    </section>
+
+    <section id="accountScreen" class="screen hidden" aria-labelledby="accountTitle">
+      <div class="panel account-panel">
+        <h2 id="accountTitle">PILOT ACCOUNT</h2>
+        <p id="accountStatus" role="status"></p>
+        <form id="accountForm">
+          <label>Username <input name="username" minlength="3" maxlength="32" autocomplete="username" required></label>
+          <label>Password <input name="password" type="password" maxlength="128" autocomplete="current-password" required></label>
+          <div class="row">
+            <button name="mode" value="login">SIGN IN</button>
+            <button name="mode" value="register">REGISTER</button>
+          </div>
+        </form>
+        <div class="row">
+          <button id="importGuestButton" type="button" class="hidden">COPY GUEST SAVE</button>
+          <button id="exportGuestButton" type="button" class="hidden">EXPORT GUEST SAVE</button>
+          <button id="importFileButton" type="button" class="hidden">IMPORT SAVE FILE</button>
+          <input id="saveFileInput" type="file" accept=".json,application/json" class="hidden" aria-label="Legacy save file">
+          <button id="retrySyncButton" type="button" class="hidden">RETRY RUN SAVE</button>
+          <button id="logoutButton" type="button" class="hidden">SIGN OUT</button>
+          <button id="accountBackButton" class="secondary" type="button">BACK</button>
+        </div>
       </div>
     </section>
 
@@ -116,6 +142,7 @@
       <p id="runDamageText"></p>
       <p id="runWeaponsText"></p>
       <p id="runRecordsText"></p>
+      <p id="runSyncStatus" role="status" class="hidden"></p>
       <p id="runCoinsText">RUN COINS: 0</p>
       <p id="totalCoinsText">TOTAL COINS: 0</p>
       <div class="menu-buttons">
@@ -146,6 +173,7 @@
   <script src="js/storage.js" defer></script>
   <script src="js/systems.js" defer></script>
   <script src="js/entities.js" defer></script>
+  <script src="js/account.js" defer></script>
   <script src="js/game.js" defer></script>
 </body>
 </html>

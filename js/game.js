@@ -11,6 +11,7 @@ const hud = document.getElementById("hud");
 const shopContent = document.getElementById("shopContent");
 const statsList = document.getElementById("statsList");
 const {
+  accountApi,
   createDifficultyManager,
   createEncounterManager,
   createRunWeaponInventory,
@@ -42,6 +43,11 @@ const encounterManager = createEncounterManager({
   metrics: runMetrics
 });
 let save = storage.load();
+let account = null;
+let accountBusy = false;
+let runId = null;
+let pendingClaim = null;
+let runPickups = 0;
 let animationId = 0;
 let lastTime = performance.now();
 const keys = new Set();
@@ -75,7 +81,7 @@ let evolutionNotice = null;
 let audioContext;
 
 function persistSave() {
-  const saved = storage.save(save);
+  const saved = account ? true : storage.save(save);
   updateCoinDisplays();
   return saved;
 }
@@ -96,6 +102,7 @@ const SCREEN_BY_STATE = Object.freeze({
   [GAME_STATE.GAME_OVER]: "gameOverScreen",
   [GAME_STATE.SHOP]: "shopScreen",
   [GAME_STATE.CODEX]: "codexScreen",
+  [GAME_STATE.ACCOUNT]: "accountScreen",
   [GAME_STATE.STATS]: "statsScreen",
   [GAME_STATE.VICTORY]: "winScreen",
   [GAME_STATE.QUIT]: "quitScreen"
@@ -121,14 +128,215 @@ function openMenu() {
   updateCoinDisplays();
 }
 
+const accountForm = document.getElementById("accountForm");
+const accountStatus = document.getElementById("accountStatus");
+
+function claimKey(id) {
+  return "pixelSpaceAssaultPendingRun:" + id;
+}
+
+function localValue(key) {
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function useAccount(profile) {
+  if (account?.id !== profile?.id) {
+    pendingClaim = null;
+    if (profile) {
+      try {
+        pendingClaim = JSON.parse(localValue(claimKey(profile.id)));
+      } catch {
+        // An unreadable pending record cannot be submitted.
+      }
+    }
+  }
+  account = profile;
+  save = profile ? structuredClone(profile.progress) : storage.load();
+  arsenalWeaponId = save.selectedWeapon;
+  updateCoinDisplays();
+  renderAccount();
+}
+
+function renderAccount() {
+  const button = document.getElementById("accountButton");
+  button.textContent = account ? account.username : "ACCOUNT";
+  button.setAttribute("aria-label", account ? "Account: " + account.username : "Account");
+  accountForm.classList.toggle("hidden", Boolean(account));
+  document.getElementById("logoutButton").classList.toggle("hidden", !account);
+  const guestSave = localValue(PSA.SAVE_KEY);
+  document.getElementById("importGuestButton").classList.toggle("hidden", !(account?.canImport && guestSave));
+  document.getElementById("exportGuestButton").classList.toggle("hidden", !guestSave);
+  document.getElementById("importFileButton").classList.toggle("hidden", !account?.canImport);
+  document.getElementById("retrySyncButton").classList.toggle("hidden", !(account && pendingClaim));
+}
+
+function openAccount() {
+  accountStatus.textContent = account
+    ? "Signed in as " + account.username + ". Guest saves stay on this device."
+    : "Sign in to save progress to your account.";
+  renderAccount();
+  setGameState(GAME_STATE.ACCOUNT);
+}
+
+async function restoreAccount() {
+  if (!["http:", "https:"].includes(window.location.protocol)) return;
+  accountBusy = true;
+  try {
+    const { profile } = await accountApi.request("session");
+    useAccount(profile);
+    if (gameState.is(GAME_STATE.WEAPON_SELECTION)) renderStartingWeaponSelection();
+    if (gameState.is(GAME_STATE.SHOP)) renderShop();
+    if (gameState.is(GAME_STATE.STATS)) openStats();
+    if (gameState.is(GAME_STATE.CODEX)) openEvolutionCodex();
+  } catch (error) {
+    if (error.status !== 401) accountStatus.textContent = error.message;
+  } finally {
+    accountBusy = false;
+  }
+}
+
+async function accountAction(action, body, successMessage) {
+  if (accountBusy) {
+    accountStatus.textContent = "Please wait for the current account request.";
+    return;
+  }
+  accountBusy = true;
+  try {
+    const profile = await accountApi.request(action, body);
+    useAccount(action === "logout" ? null : profile);
+    accountForm.reset();
+    accountStatus.textContent = successMessage;
+  } catch (error) {
+    accountStatus.textContent = error.message;
+  } finally {
+    accountBusy = false;
+  }
+}
+
+function exportGuestSave() {
+  const data = new Blob([JSON.stringify(storage.load(), null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(data);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "pixel-space-assault-save.json";
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+async function importSaveFile(event) {
+  const file = event.target.files[0];
+  event.target.value = "";
+  if (!file) return;
+  try {
+    if (file.size > 48 * 1024) throw new Error("Save file exceeds the 48 KiB import limit.");
+    const data = JSON.parse(await file.text());
+    if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("Expected a save object.");
+    if (!account?.canImport) throw new Error("Sign in to a new account to import a save.");
+    await accountAction("import", { save: data }, "Save imported into your account.");
+  } catch (error) {
+    accountStatus.textContent = "Could not read the save file. " + error.message;
+  }
+}
+
+function savePendingClaim(claim) {
+  pendingClaim = claim;
+  try {
+    if (claim) window.localStorage.setItem(claimKey(account.id), JSON.stringify(claim));
+    else window.localStorage.removeItem(claimKey(account.id));
+  } catch {
+    // The claim stays available in memory if local storage is unavailable.
+  }
+  renderAccount();
+}
+
+async function syncFinishedRun(status) {
+  if (!pendingClaim) return true;
+  if (accountBusy) {
+    status.textContent = "Run save pending. Try again from Account.";
+    return false;
+  }
+  accountBusy = true;
+  try {
+    const claim = pendingClaim;
+    const result = await accountApi.request("runs/" + claim.id + "/finish", claim.results);
+    useAccount(result.profile);
+    savePendingClaim(null);
+    status.textContent = "Run saved to your account.";
+    document.getElementById("runCoinsText").textContent = "RUN COINS: " + result.credited;
+    document.getElementById("totalCoinsText").textContent = "TOTAL COINS: " + save.coins;
+    return true;
+  } catch (error) {
+    if ([400, 404, 409].includes(error.status)) {
+      savePendingClaim(null);
+      status.textContent = "Run could not be credited. " + error.message;
+    } else {
+      status.textContent = error.message + " Retry from Account.";
+    }
+    return false;
+  } finally {
+    accountBusy = false;
+  }
+}
+
+async function startFromSelection() {
+  const feedback = document.getElementById("supportFeedback");
+  if (accountBusy) {
+    feedback.textContent = "Please wait for the current account request.";
+    return;
+  }
+  if (!account) {
+    startRun();
+    return;
+  }
+  if (!await syncFinishedRun(feedback) || accountBusy || !gameState.is(GAME_STATE.WEAPON_SELECTION)) return;
+  accountBusy = true;
+  try {
+    const started = await accountApi.request("runs", {});
+    useAccount(started.profile);
+    if (!gameState.is(GAME_STATE.WEAPON_SELECTION)) return;
+    runId = started.runId;
+    startRun();
+  } catch (error) {
+    feedback.textContent = error.message;
+  } finally {
+    accountBusy = false;
+  }
+}
+
 function selectedItemIdForType(type) {
   if (type === "skin") return save.selectedSkin;
   if (type === "trail") return save.selectedTrail;
   return save.selectedSupport;
 }
 
-function completeHangarAction(action) {
-  const result = storage.transact(save, action);
+async function applyProgressAction(action) {
+  if (!account) return storage.transact(save, action);
+  if (accountBusy) return { ok: false, message: "Please wait for the current account request." };
+  accountBusy = true;
+  try {
+    useAccount(await accountApi.request("hangar", { revision: account.revision, action }));
+    return { ok: true, state: save, message: "Hangar updated." };
+  } catch (error) {
+    if (error.status === 409) {
+      try {
+        useAccount(await accountApi.request("profile"));
+        if (gameState.is(GAME_STATE.SHOP)) renderShop();
+      } catch {
+        // Retain the last account state until a later request succeeds.
+      }
+    }
+    return { ok: false, message: error.message };
+  } finally {
+    accountBusy = false;
+  }
+}
+
+async function completeHangarAction(action) {
+  const result = await applyProgressAction(action);
   if (result.ok) {
     save = result.state;
     updateCoinDisplays();
@@ -146,9 +354,17 @@ function formatWeaponStatValue(stat, level) {
   return `${value.toFixed(stat.decimals)}${stat.suffix}`;
 }
 
-function equipWeapon(weaponId) {
-  if (!WEAPON_DEFINITIONS[weaponId]) return;
-  save.selectedWeapon = weaponId;
+async function equipWeapon(weaponId) {
+  if (!Object.hasOwn(WEAPON_DEFINITIONS, weaponId)) return;
+  if (account) {
+    const result = await applyProgressAction({ kind: "selectWeapon", id: weaponId });
+    if (!result.ok) {
+      document.getElementById(gameState.is(GAME_STATE.SHOP) ? "shopFeedback" : "supportFeedback").textContent = result.message;
+      return;
+    }
+  } else {
+    save.selectedWeapon = weaponId;
+  }
   arsenalWeaponId = weaponId;
   persistSave();
 }
@@ -165,8 +381,8 @@ function renderStartingWeaponSelection() {
     button.textContent = weapon.shortName;
     button.setAttribute("aria-label", weapon.name);
     button.setAttribute("aria-pressed", String(selected));
-    button.addEventListener("click", () => {
-      equipWeapon(weapon.id);
+    button.addEventListener("click", async () => {
+      await equipWeapon(weapon.id);
       renderStartingWeaponSelection();
       choices.querySelector('[aria-pressed="true"]').focus();
     });
@@ -201,8 +417,8 @@ function renderSupportSelection() {
     button.className = "arsenal-weapon";
     button.textContent = item.name;
     button.setAttribute("aria-pressed", String(item.id === save.selectedSupport));
-    button.addEventListener("click", () => {
-      const result = storage.transact(save, item.id
+    button.addEventListener("click", async () => {
+      const result = await applyProgressAction(item.id
         ? { kind: "equip", id: item.id }
         : { kind: "clearSupport" });
       feedback.textContent = result.message;
@@ -275,8 +491,8 @@ function renderArsenal() {
     upgrade.disabled = cost === null;
     upgrade.textContent = cost === null ? "MAX LEVEL" : `UPGRADE — ${cost} COINS`;
     upgrade.setAttribute("aria-label", `${weapon.name} ${stat.label} ${upgrade.textContent}`);
-    upgrade.addEventListener("click", () => {
-      if (completeHangarAction({ kind: "weapon", id: weapon.id, stat: stat.id, level })) renderShop();
+    upgrade.addEventListener("click", async () => {
+      if (await completeHangarAction({ kind: "weapon", id: weapon.id, stat: stat.id, level })) renderShop();
     });
 
     row.append(statInfo, upgrade);
@@ -290,8 +506,8 @@ function renderArsenal() {
   equip.disabled = equipped;
   equip.textContent = equipped ? "EQUIPPED" : "EQUIP — FREE";
   equip.setAttribute("aria-label", `${equip.textContent} ${weapon.name}`);
-  equip.addEventListener("click", () => {
-    equipWeapon(weapon.id);
+  equip.addEventListener("click", async () => {
+    await equipWeapon(weapon.id);
     renderShop();
   });
 
@@ -321,8 +537,8 @@ function renderPilotUpgrades() {
     button.disabled = level === costs.length;
     button.textContent = button.disabled ? "MAX LEVEL" : `UPGRADE — ${costs[level]} COINS`;
     button.setAttribute("aria-label", `${label}: ${button.textContent}`);
-    button.addEventListener("click", () => {
-      if (completeHangarAction({ kind: "pilot", id, level })) renderShop();
+    button.addEventListener("click", async () => {
+      if (await completeHangarAction({ kind: "pilot", id, level })) renderShop();
     });
     row.append(info, button);
     list.append(row);
@@ -367,8 +583,8 @@ function renderShop() {
       action.type = "button";
       action.textContent = equipped ? "EQUIPPED" : owned ? "EQUIP" : `BUY ${item.price}`;
       action.disabled = equipped;
-      action.addEventListener("click", () => {
-        if (completeHangarAction({ kind: owned ? "equip" : "buy", id: item.id })) renderShop();
+      action.addEventListener("click", async () => {
+        if (await completeHangarAction({ kind: owned ? "equip" : "buy", id: item.id })) renderShop();
       });
 
       const preview = document.createElement("canvas");
@@ -509,6 +725,7 @@ function startRun() {
   coinRemainder = 0;
   runWeaponInventory.add(runStarter, save.weaponUpgrades);
   runCoins = 0;
+  runPickups = 0;
   runStats = { kills: 0, elites: 0, bosses: 0, damage: 0, weapons: [], previousHighScore: save.highScore };
   player = entities.createPlayer(W, H);
   player.maxHp += runBonuses.health;
@@ -542,9 +759,12 @@ function resetRunObjects() {
 function addCoins(base) {
   const scaled = base * (100 + runBonuses.coins) + coinRemainder;
   const amount = Math.min(Math.floor(scaled / 100), Number.MAX_SAFE_INTEGER - save.coins);
+  if (base === 5) runPickups++;
   coinRemainder = scaled % 100;
-  save.coins += amount;
-  save.totalCoinsEarned = Math.min(Number.MAX_SAFE_INTEGER, save.totalCoinsEarned + amount);
+  if (!account) {
+    save.coins += amount;
+    save.totalCoinsEarned = Math.min(Number.MAX_SAFE_INTEGER, save.totalCoinsEarned + amount);
+  }
   runCoins += amount;
   persistSave();
   return amount;
@@ -1087,6 +1307,17 @@ function endRun() {
   runWeaponInventory.reset();
   drops = drops.filter(drop => drop.type !== "weapon");
   setGameState(GAME_STATE.GAME_OVER);
+  const syncStatus = document.getElementById("runSyncStatus");
+  syncStatus.classList.toggle("hidden", !runId);
+  if (account && runId) {
+    savePendingClaim({
+      id: runId,
+      results: { ...values, pickups: runPickups, score: runMetrics.score, discoveries: save.discoveredEvolutions.filter(id => !account.progress.discoveredEvolutions.includes(id)) }
+    });
+    runId = null;
+    syncStatus.textContent = "Saving run to your account…";
+    void syncFinishedRun(syncStatus);
+  }
 }
 
 function updateStars(dt) {
@@ -1808,8 +2039,25 @@ document.addEventListener("visibilitychange", () => {
   }
 });
 
+document.getElementById("accountButton").addEventListener("click", openAccount);
+document.getElementById("accountBackButton").addEventListener("click", openMenu);
+document.getElementById("logoutButton").addEventListener("click", () => accountAction("logout", {}, "Signed out."));
+document.getElementById("importGuestButton").addEventListener("click", () =>
+  accountAction("import", { save: storage.load() }, "Guest save copied. The local copy is still available."));
+document.getElementById("exportGuestButton").addEventListener("click", exportGuestSave);
+const saveFileInput = document.getElementById("saveFileInput");
+document.getElementById("importFileButton").addEventListener("click", () => saveFileInput.click());
+saveFileInput.addEventListener("change", importSaveFile);
+document.getElementById("retrySyncButton").addEventListener("click", () => syncFinishedRun(accountStatus));
+accountForm.addEventListener("submit", event => {
+  event.preventDefault();
+  const fields = new FormData(accountForm);
+  const mode = event.submitter?.value === "register" ? "register" : "login";
+  void accountAction(mode, { username: fields.get("username"), password: fields.get("password") }, "Signed in.");
+});
+
 document.getElementById("startButton").addEventListener("click", openStartingWeaponSelection);
-document.getElementById("confirmStartButton").addEventListener("click", startRun);
+document.getElementById("confirmStartButton").addEventListener("click", startFromSelection);
 document.getElementById("weaponSelectionBackButton").addEventListener("click", openMenu);
 document.getElementById("shopButton").addEventListener("click", openShop);
 document.getElementById("statsButton").addEventListener("click", openStats);
@@ -1844,6 +2092,7 @@ document.getElementById("mainMenuButton").addEventListener("click", openMenu);
 document.getElementById("winMenuButton").addEventListener("click", openMenu);
 document.getElementById("winShopButton").addEventListener("click", openShop);
 initStars();
+void restoreAccount();
 updateCoinDisplays();
 openMenu();
 cancelAnimationFrame(animationId);

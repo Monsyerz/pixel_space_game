@@ -65,12 +65,16 @@ def create_app(database_url=None):
     def handle_too_large(_error):
         return jsonify(error="Request is too large."), 413
 
+    def current_login():
+        token = request.cookies.get(COOKIE)
+        login = g.db.get(Login, digest(token)) if token and len(token) <= 128 else None
+        return login if login and login.expires > int(time.time()) else None
+
     def authenticated(fn):
         @wraps(fn)
         def wrapped(*args, **kwargs):
-            token = request.cookies.get(COOKIE)
-            login = g.db.get(Login, digest(token)) if token and len(token) <= 128 else None
-            if not login or login.expires <= int(time.time()):
+            login = current_login()
+            if not login:
                 raise RuleError("Sign in to continue.", 401)
             return fn(login.player_id, *args, **kwargs)
         return wrapped
@@ -154,6 +158,11 @@ def create_app(database_url=None):
         response = jsonify(ok=True)
         response.delete_cookie(COOKIE, httponly=True, samesite="Lax", secure=app.config["SESSION_COOKIE_SECURE"])
         return response
+
+    @app.get("/api/session")
+    def session_status():
+        login = current_login()
+        return {"profile": profile(get_player(login.player_id)) if login else None}
 
     @app.get("/api/profile")
     @authenticated
