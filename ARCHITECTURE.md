@@ -67,11 +67,20 @@ prizes or transferable value without independently verifiable combat.
 
 - The hardened backend base is `b440151`; both jobs passed on
   [GitHub Actions](https://github.com/Monsyerz/pixel_space_game/actions/runs/46202857970).
-- The Phase 5 work is on `feat/player-engagement`. Hosted container results
-  for this branch require its approved push. Local checks are documented in
-  the README and the Windows integration runner.
-- After approval, verify the exact remote SHA and watch both hosted jobs.
-  Confirm the migration head, account/browser flows, and persistence after
-  both containers restart before treating the hosted release as verified.
-- Remaining launch work includes HTTPS staging and a backup-restore drill.
-  See [the deployment roadmap](DEPLOYMENT.md). Phase 6 has not started.
+- Phase 5 was pushed to [`feat/player-engagement`](https://github.com/Monsyerz/pixel_space_game/tree/feat/player-engagement)
+  and verified at `d79035feac9283debfb2fec9c6404e24572089bf`.
+- Both [hosted jobs](https://github.com/Monsyerz/pixel_space_game/actions/runs/46203847544)
+  passed. CI built the image, started Compose, validated Alembic, ran the
+  PostgreSQL and Chromium suites, and verified persistence after restarting
+  both the database and web containers. No CI fixes were needed.
+- To play on a development machine, use the startup instructions in
+  [README.md](README.md), sign in, and open **Pilot Records** from the menu
+  or Hangar.
+- Leaderboards and the Phase 5 career history begin with accepted Phase 5
+  account runs. Legacy records stay in personal saves. Combat reports are
+  client-supplied and plausibility-checked, which limits their use for
+  competitive play with prizes.
+- The app has not been deployed publicly. Remaining launch work includes
+  HTTPS staging, a database backup-restore drill, and physical-device
+  playtesting. See [the deployment roadmap](DEPLOYMENT.md).
+  Phase 6 has not started.
