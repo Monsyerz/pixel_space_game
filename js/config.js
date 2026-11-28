@@ -45,6 +45,15 @@
     { id: "coins", label: "Coin rewards", step: 10, unit: "%", costs: [35, 85, 170, 300] }
   ].map(upgrade => Object.freeze({ ...upgrade, costs: Object.freeze(upgrade.costs) })));
   PSA.XP_PER_STARTER_LEVEL = 20;
+  PSA.RUN_RECORDS = Object.freeze({
+    survival: "Longest survival",
+    kills: "Most kills",
+    elites: "Most elite kills",
+    bosses: "Most boss kills",
+    damage: "Most damage",
+    weapons: "Most weapons acquired",
+    coins: "Most coins earned"
+  });
   PSA.MAX_RUN_WEAPONS = 6;
   PSA.WEAPON_DROP_CHANCE = 0.03;
 

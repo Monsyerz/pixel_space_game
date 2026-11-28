@@ -6,6 +6,7 @@
     DEFAULT_SAVE,
     LEGACY_WEAPON_IDS,
     PILOT_UPGRADES,
+    RUN_RECORDS,
     SAVE_KEY,
     SAVE_VERSION,
     SHOP_ITEMS,
@@ -92,6 +93,9 @@
       weaponUpgrades: normalizeWeaponUpgrades(parsed.weaponUpgrades),
       pilotUpgrades: Object.fromEntries(PILOT_UPGRADES.map(({ id, costs }) => [
         id, Math.min(costs.length, safeInteger(parsed.pilotUpgrades?.[id], 0))
+      ])),
+      runRecords: Object.fromEntries(Object.keys(RUN_RECORDS).map(id => [
+        id, safeInteger(parsed.runRecords?.[id], 0)
       ])),
       selectedSkin: parsed.selectedSkin,
       selectedTrail: parsed.selectedTrail,

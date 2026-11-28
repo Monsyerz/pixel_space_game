@@ -20,6 +20,7 @@ const {
   GAME_STATE,
   MAX_RUN_WEAPONS,
   PILOT_UPGRADES,
+  RUN_RECORDS,
   XP_PER_STARTER_LEVEL,
   SHOP_ITEMS,
   entities,
@@ -62,6 +63,7 @@ let coinRemainder = 0;
 const runWeaponInventory = createRunWeaponInventory(() => runBonuses);
 let arsenalWeaponId = save.selectedWeapon;
 let runCoins = 0;
+let runStats;
 let message = "";
 let messageTimer = 0;
 
@@ -399,6 +401,10 @@ function appendStat(label, value) {
 function openStats() {
   statsList.replaceChildren();
   appendStat("HIGH SCORE", save.highScore);
+  for (const [id, label] of Object.entries(RUN_RECORDS)) {
+    const value = id === "survival" ? formatRunTime(save.runRecords[id]) : save.runRecords[id];
+    appendStat(label.toUpperCase(), value);
+  }
   appendStat("TOTAL KILLS", save.totalKills);
   appendStat("BOSSES DEFEATED", save.bossesDefeated);
   appendStat("HIGHEST STAGE", save.highestStage);
@@ -434,6 +440,7 @@ function startRun() {
   coinRemainder = 0;
   runWeaponInventory.add(runStarter, save.weaponUpgrades);
   runCoins = 0;
+  runStats = { kills: 0, elites: 0, bosses: 0, damage: 0, weapons: [], previousHighScore: save.highScore };
   player = entities.createPlayer(W, H);
   player.maxHp += runBonuses.health;
   player.hp = player.maxHp;
@@ -495,6 +502,8 @@ function fireProjectileWeapon(weapon) {
 
 function damageImmediateTarget(target, damage) {
   if (!target || target.dead) return;
+  if (target.hp <= 0) return;
+  runStats.damage += Math.min(target.hp, damage);
   target.hp -= damage;
 
   if (target === boss) {
@@ -734,6 +743,7 @@ function applyDrop(type, weaponId = null) {
     const alreadyOwned = runWeaponInventory.has(weaponId);
     const entry = runWeaponInventory.collect(weaponId, save.weaponUpgrades);
     if (!entry) return;
+    if (!alreadyOwned) runStats.weapons.push(entry.weapon.shortName);
     message = alreadyOwned
       ? `${entry.weapon.shortName} +${entry.temporaryLevel} (DUPLICATE)`
       : `NEW WEAPON: ${entry.weapon.shortName}`;
@@ -828,6 +838,8 @@ function killEnemy(index) {
   dropUpgrade(enemy.x, enemy.y);
   dropWeapon(enemy.x, enemy.y, enemy.elite);
   enemies.splice(index, 1);
+  runStats.kills++;
+  if (enemy.elite) runStats.elites++;
   save.totalKills++;
   difficultyManager.addScore(enemy.scoreValue);
   addCoins(1);
@@ -837,6 +849,8 @@ function killEnemy(index) {
 function defeatBoss() {
   explode(boss.x, boss.y, 55);
   boss = null;
+  runStats.kills++;
+  runStats.bosses++;
   save.bossesDefeated++;
   save.totalKills++;
   difficultyManager.addScore(2500);
@@ -849,6 +863,24 @@ function defeatBoss() {
 }
 
 function endRun() {
+  if (!gameState.is(GAME_STATE.PLAYING) && !gameState.is(GAME_STATE.PAUSED)) return;
+  const records = [];
+  if (runMetrics.score > runStats.previousHighScore) records.push("High score");
+  const values = {
+    survival: Math.floor(runMetrics.survivalTime),
+    kills: runStats.kills,
+    elites: runStats.elites,
+    bosses: runStats.bosses,
+    damage: Math.round(runStats.damage),
+    weapons: runStats.weapons.length,
+    coins: runCoins
+  };
+  for (const [id, value] of Object.entries(values)) {
+    if (value > save.runRecords[id]) {
+      save.runRecords[id] = value;
+      records.push(RUN_RECORDS[id]);
+    }
+  }
   save.highScore = Math.max(save.highScore, runMetrics.score);
   persistSave();
 
@@ -856,6 +888,13 @@ function endRun() {
   document.getElementById("gameOverDistanceText").textContent = `DISTANCE: ${formatRunDistance(runMetrics.distance)}`;
   document.getElementById("gameOverTimeText").textContent = `SURVIVAL TIME: ${formatRunTime(runMetrics.survivalTime)}`;
   document.getElementById("runCoinsText").textContent = `RUN COINS: ${runCoins}`;
+  document.getElementById("runKillsText").textContent =
+    `KILLS: ${values.kills} • ELITES: ${values.elites} • BOSSES: ${values.bosses}`;
+  document.getElementById("runDamageText").textContent = `DAMAGE DEALT: ${values.damage}`;
+  document.getElementById("runWeaponsText").textContent =
+    `WEAPONS ACQUIRED: ${runStats.weapons.join(", ") || "None"}`;
+  document.getElementById("runRecordsText").textContent =
+    `PERSONAL RECORDS: ${records.join(", ") || "None this run"}`;
   document.getElementById("totalCoinsText").textContent = `TOTAL COINS: ${save.coins}`;
   runWeaponInventory.reset();
   drops = drops.filter(drop => drop.type !== "weapon");
@@ -1460,7 +1499,7 @@ function updateHud() {
     ? `WEAPON ${weaponNames[0]}`
     : `WEAPONS ${weaponNames.length}/${MAX_RUN_WEAPONS}`;
   weaponText.title = weaponNames.join(", ");
-  document.getElementById("runStatusText").textContent = `TIME ${formatRunTime(runMetrics.survivalTime)} • COINS ${save.coins}`;
+  document.getElementById("runStatusText").textContent = `TIME ${formatRunTime(runMetrics.survivalTime)} • COINS ${save.coins} • XP ${Math.floor(experience / 100)}/${XP_PER_STARTER_LEVEL}`;
 }
 
 function loop(now) {

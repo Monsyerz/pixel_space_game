@@ -482,3 +482,20 @@ button.gold {
 #shopFeedback:not(:empty), #supportFeedback:not(:empty) {
   color: #ffdb8a;
 }
+
+#gameOverScreen {
+  justify-content: safe center;
+  overflow-y: auto;
+}
+
+#gameOverScreen > * {
+  flex-shrink: 0;
+}
+
+#runRecordsText {
+  color: var(--gold);
+}
+
+#supportFeedback:empty, #shopFeedback:empty {
+  display: none;
+}

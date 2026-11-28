@@ -2,7 +2,16 @@
 
 ## Unreleased
 
-### New features
+### Hangar and permanent progression
+
+- Earn coins through combat and pick them up in space. Spend them in the Hangar on permanent upgrades, drones, skins, and engine trails. Purchases update the save before updating the displayed balance.
+- Seven pilot upgrade tracks improve hull, damage, fire rate, movement, starting shields, experience, and coin rewards. Every 20 XP upgrades the starting weapon for the current run. Permanent weapon upgrades and temporary duplicate pickups still apply.
+- Equip one Attack, Guardian, or Collector Drone before launch. Legacy Scout Wing ownership now unlocks Attack Drone. Drones use the existing damage and pickup paths.
+- Preview skins and trails before buying. Both are visual only.
+- Results include survival time, regular and elite combat totals, bosses, effective damage, newly acquired weapons, coins, and personal records. Lifetime records are available from Stats.
+- Coin prices and upgrade pacing are initial balance values. Progress is stored in this browser; play in one tab to avoid conflicting saves.
+
+### Endless combat features
 
 - Bosses enter Overdrive at 50% health. The hull changes color, the health bar marks the threshold, and a 1.25-second warning precedes alternating wide and fast focused volleys.
 - Elites telegraph a locked shot for 0.55 seconds before firing a three-shot volley at the marked position. Defeated elites always drop a weapon pickup.
@@ -22,12 +31,11 @@
 
 ### Known issues and verification limits
 
-- The coin purchase button and cosmetic/support effects remain placeholders.
 - Browser verification used headless Edge and touch emulation. Physical phones, other browsers, and extended high-difficulty runs still need playtesting.
 - The projectile stress check exercised update and draw for 600 synthetic frames. Sustained device frame rates and the natural frequency of elite weapon drops still need measurement.
 
 ### Recommended next features
 
-1. Track kills, bosses and peak loadout on the run results screen so players can compare builds.
+1. Playtest the Hangar economy and drone pricing over multiple natural runs.
 2. Playtest the early encounters with each starter and tune pickup pacing using observed survival and time to a second weapon.
 3. Add distinct original audio cues for elite lock-on, boss Overdrive, hits and pickups.
