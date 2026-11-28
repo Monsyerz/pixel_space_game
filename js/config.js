@@ -82,6 +82,8 @@
 
   PSA.ENDLESS_BALANCE = Object.freeze({
     distancePerDifficulty: 450,
+    firstBossDistance: 420,
+    bossDistanceInterval: 600,
     maximumDifficulty: 8,
     baseDistanceRate: 6,
     distanceDifficultyBonus: 0.15,

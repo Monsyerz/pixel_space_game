@@ -263,6 +263,14 @@ test("weapon evolution impacts, discovery, and extended starter simulations", as
       check(!runWeaponInventory.getWeapons()[0].weapon.evolution, "Starter reset");
       check(storage.load().discoveredEvolutions.length === 6, "Discovery persisted");
 
+      runMetrics.distance = ENDLESS_BALANCE.firstBossDistance;
+      encounterContext.onComplete();
+      check(boss && boss.phase === 1, "Boss starts at a completed encounter after the distance threshold");
+      const scheduledBoss = boss;
+      encounterContext.onComplete();
+      check(boss === scheduledBoss, "Only one boss at a time");
+      startRun();
+
       Math.random = () => 0.99;
       const milestone = EVOLUTION_BALANCE.partnerDropEveryKills;
       for (let i = 0; i < milestone; i++) damageImmediateTarget(enemy(400, 200, 1), 1);
@@ -273,7 +281,7 @@ test("weapon evolution impacts, discovery, and extended starter simulations", as
         let seed = 1337;
         Math.random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
         save.selectedWeapon = id;
-        save.selectedSupport = [null, "support-attack", "support-guardian", "support-collector"][index % 4];
+        save.selectedSupport = [null, "support-scout-wing", "support-guardian", "support-collector"][index % 4];
         startRun();
         player.invincible = 181;
         let secondAt = null;
@@ -302,6 +310,7 @@ test("weapon evolution impacts, discovery, and extended starter simulations", as
         simulations.push({ id, secondAt, evolvedAt, kills: runStats.kills, bosses: runStats.bosses,
           damage: Math.round(runStats.damage), peak, milliseconds: Math.round(performance.now() - started) });
       }
+      check(simulations.every(run => run.bosses >= 1), "All scripted starters defeat a regularly scheduled boss");
       Math.random = random;
       return simulations;
     });

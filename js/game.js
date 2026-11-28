@@ -15,6 +15,7 @@ const {
   createEncounterManager,
   createRunWeaponInventory,
   ENCOUNTER_DEFINITIONS,
+  ENDLESS_BALANCE,
   EVOLUTION_BALANCE,
   formatRunDistance,
   formatRunTime,
@@ -55,6 +56,7 @@ let lightningEffects = [];
 let blastEffects = [];
 let plasmaPulses = [];
 let boss = null;
+let nextBossDistance;
 let player = null;
 let runBonuses = {};
 let runStarter;
@@ -440,6 +442,7 @@ function startRun() {
   }
   difficultyManager.reset();
   encounterManager.reset();
+  nextBossDistance = ENDLESS_BALANCE.firstBossDistance;
   runWeaponInventory.reset();
   runBonuses = Object.fromEntries(PILOT_UPGRADES.map(({ id, step }) => [
     id, save.pilotUpgrades[id] * step
@@ -784,6 +787,11 @@ const encounterContext = Object.freeze({
   onStart(definition) {
     message = definition.name;
     messageTimer = 1.05;
+  },
+  onComplete() {
+    if (runMetrics.distance < nextBossDistance) return;
+    spawnBoss();
+    nextBossDistance = runMetrics.distance + ENDLESS_BALANCE.bossDistanceInterval;
   },
   start: startEncounter,
   update: updateEncounter
