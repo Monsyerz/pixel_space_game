@@ -141,6 +141,36 @@ the connection drops, use **Account → Retry Run Save**. Claim retries are
 idempotent. Starting an account run in another tab or device replaces the
 prior unfinished run, so use one active run per account.
 
+### Windows container integration
+
+If Docker is missing, open PowerShell as administrator and run
+`wsl --install`. Restart Windows, finish Ubuntu's first-run prompt, and run
+`wsl --update` and `wsl --version`. Install Docker Desktop using the WSL 2
+backend, launch it, and confirm that `docker info --format '{{.OSType}}'`
+prints `linux`. See the
+[Microsoft WSL instructions](https://learn.microsoft.com/en-us/windows/wsl/install)
+and [Docker Desktop Windows instructions](https://docs.docker.com/desktop/setup/install/windows-install/).
+
+From the checkout in PowerShell 7.4 or later, run the integration script with
+Python, Node.js, Edge, and Playwright available. For an isolated Playwright
+install, run the following in the same PowerShell session:
+
+```powershell
+$playwrightDir = Join-Path $env:TEMP 'pixel-space-assault-test-tools'
+npm install --prefix $playwrightDir --no-save playwright
+$env:PSA_PLAYWRIGHT = Join-Path $playwrightDir 'node_modules/playwright'
+```
+
+```powershell
+pwsh -NoProfile -File tests/container-integration.ps1
+```
+
+The script builds and starts a separate Compose project on port 18080, checks
+the applied migration and the PostgreSQL schema, runs the browser suite against
+the container, then restarts the database and web containers and verifies an
+existing account, purchase, and run claim. It uses a separate QA volume. The
+script stops the QA services after the check and keeps the volume for inspection.
+
 ### Persistence and testing
 
 Compose stores PostgreSQL data in the named `player-data` volume. Keep that

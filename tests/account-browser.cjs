@@ -67,11 +67,28 @@ test("account UI migrates guest progress, purchases online, syncs a retryable ru
     const pattern = "**/api/runs/*/finish";
     await page.route(pattern, route => route.abort("failed"), { times: 1 });
     await page.evaluate(() => {
-      spawnEnemy({ hp: 1 });
-      damageImmediateTarget(enemies[0], 1);
-      applyDrop("coin");
-      endRun();
+      enemies = [];
+      bullets = [];
+      spawnEnemy({ x: player.x, type: "basic", hp: 1 });
+      enemies[0].y = player.y - 100;
     });
+    await page.keyboard.down("Space");
+    const kills = await page.evaluate(() => {
+      for (let frame = 0; frame < 24; frame++) {
+        updatePlayer(1 / 60);
+        updatePlayerBullets(1 / 60);
+        resolvePlayerBulletHits();
+      }
+      return runStats.kills;
+    });
+    await page.keyboard.up("Space");
+    assert.equal(kills, 1);
+    await page.evaluate(() => {
+      drops = [entities.createDrop(player.x, player.y, "coin")];
+      updateDrops(0);
+    });
+    await page.keyboard.press("p");
+    await page.locator("#endRunButton").click();
     await page.locator("#runSyncStatus").getByText("Retry from Account.", { exact: false }).waitFor();
     assert.equal(await page.evaluate(() => save.coins), 100);
     await page.locator("#mainMenuButton").click();
