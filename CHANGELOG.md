@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### Weapon Evolution Update
+
+- Added six run-only evolutions. Each recipe requires a weapon at +3 and its compatible partner at +1. Evolutions have a dedicated notification, new combat effects, and a synthesized audio cue on supported browsers.
+- Added the Hangar Weapon Evolution Codex and live starter evolution progress. Save version 5 adds discovered recipe IDs. Existing coins, records, loadouts, and permanent upgrades carry over.
+- Every 12 kills can drop a missing starter partner. A starter reaching +3 trains its equipped partner to +1 if needed. Both weapons stay equipped after evolution.
+- Restored boss spawning at completed encounter boundaries after 420 km, then at intervals of 600 km. Boss Overdrive and evolution notifications can display together.
+- Fixed rocket contacts that could deal zero damage when a large enemy's center was outside the blast radius. Scatterhead fragments can hit enemies outside the original blast without repeating contact damage.
+- Capped player projectiles at 180, particles at 360, and each of the three visual or delayed-effect pools at 96. The existing 80-hostile-projectile cap remains in place. One enemy snapshot is reused across the player's collision pass.
+- In seeded 180-second runs with scripted steering and invulnerability, the six starters acquired a second weapon in 7–41 seconds, evolved in 68–104 seconds, and defeated two bosses each. Six-second damage fixtures compared every +3 base weapon with its evolution in a boss duel and a crowd.
+
 ### Hangar and permanent progression
 
 - Earn coins through combat and pick them up in space. Spend them in the Hangar on permanent upgrades, drones, skins, and engine trails. Purchases update the save before updating the displayed balance.
@@ -21,7 +31,7 @@
 
 - Overdrive increases boss movement speed by 25% and reduces the base volley interval by 15%, with a half-second minimum. Boss and elite attacks share the existing 80-projectile limit.
 - Elites stop charging when too close to the player and skip the volley if fewer than three projectile slots are available.
-- Reviewed all six weapon runtimes at the five permanent upgrade levels and their temporary upgrades through +10. Existing weapon stats and save format are retained.
+- Reviewed all six weapon runtimes at the five permanent upgrade levels and their temporary upgrades through +10. Base weapon values and permanent upgrade tracks are retained.
 
 ### Bug fixes
 
@@ -32,7 +42,7 @@
 ### Known issues and verification limits
 
 - Browser verification used headless Edge and touch emulation. Physical phones, other browsers, and extended high-difficulty runs still need playtesting.
-- The projectile stress check exercised update and draw for 600 synthetic frames. Sustained device frame rates and the natural frequency of elite weapon drops still need measurement.
+- Six 180-second scripted simulations and dedicated saturation checks exercised combat and effect budgets. Human survival difficulty, physical-device frame rates, and pickup timing across a wider range of runs still need measurement.
 
 ### Recommended next features
 

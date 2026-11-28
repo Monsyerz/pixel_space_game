@@ -23,6 +23,7 @@ personal whim; the game implementation itself was fully AI-generated.
 - Endless combat with elite lock-on volleys and boss Overdrive.
 - Six free starting weapons, permanent weapon and pilot upgrades, and temporary
   upgrades from duplicate pickups and experience.
+- Six weapon evolutions, with in-run progress and a persistent Hangar codex.
 - Three support drones. Equip one before launch, or fly without support.
 - Ship skins and engine trails with previews. Both are visual only.
 - Run results and personal records stored with `localStorage`.
@@ -43,6 +44,32 @@ the run. Permanent pilot and weapon upgrades apply to each new run.
 The Attack Drone adds short-range damage, the Guardian Drone periodically
 blocks damage, and the Collector Drone pulls in nearby pickups. Existing Scout
 Wing ownership unlocks the Attack Drone.
+
+## Weapon Evolution
+
+Open **Hangar → Weapon Evolution** to see recipes, effects, and discoveries.
+Choose a starter under **Start Game**. You evolve a weapon automatically when
+it reaches run level +3 and its partner reaches run level +1. Both weapons
+stay equipped. Permanent Hangar levels do not count toward the recipe.
+
+Every 20 XP gives the starter a run level. Duplicate pickups level their own
+weapon. Every 12 kills, a missing starter partner is guaranteed to drop if
+one is not already on screen. Pick it up to equip it. Once the starter reaches
++3, its owned partner automatically trains to +1 if needed. You can evolve
+other weapons through duplicate pickups. The weapon changes reset each run,
+and Codex discoveries stay saved.
+
+| Weapon at +3 | Partner at +1 | Evolution |
+| --- | --- | --- |
+| Laser | Lightning Strike | Twin Pulse fires two piercing bolts. |
+| Shotgun | Plasma Cannon | Nova Burst fires a wider fan of piercing pellets with longer travel. |
+| Lightning Strike | Railgun | Feedback Storm chains to two extra targets and echoes on the first. |
+| Rocket Launcher | Shotgun | Scatterhead blasts enemies and launches three fragments toward fresh targets. |
+| Railgun | Laser | Quantum Rail gains up to 45% extra damage as each shot pierces targets. |
+| Plasma Cannon | Rocket Launcher | Aftershock Plasma produces a delayed second blast. |
+
+The first boss arrives after the active encounter ends past 420 km. Another
+boss is scheduled 600 km after each spawn.
 
 ## Desktop Controls
 
@@ -92,13 +119,15 @@ your previous save. Play in one tab to avoid conflicting writes.
 
 Run the save and progression tests with `node --test tests/progression.test.cjs`.
 With Playwright available, run `node --test tests/browser.cjs` for the desktop and
-touch regression. The browser suite defaults to installed Edge. Set
+touch regressions, evolution collisions, and six seeded combat simulations.
+The browser suite defaults to installed Edge. Set
 `PSA_BROWSER=chrome` to use installed Chrome or point `PSA_PLAYWRIGHT` to an
 existing Playwright module. The game itself has no package dependencies.
 
 ## Technology and Privacy
 
-The project uses only HTML, CSS, vanilla JavaScript, and HTML Canvas. It does
+The project uses HTML, CSS, vanilla JavaScript, Canvas, and Web Audio for the
+optional evolution cue. It does
 not use external libraries, frameworks, CDNs, fonts, assets, APIs, or network
 services. The game does not send player data outside the browser.
 
