@@ -375,3 +375,24 @@ class BackendTest(unittest.TestCase):
                         self.assertFalse(existing.leaderboard_opt_in)
                 finally:
                     engine.dispose()
+
+    def test_weekly_evolutions_count_distinct_weapons_and_reset_at_monday(self):
+        from backend.engagement_catalog import challenge_rotation, period_bounds
+        self.register()
+        now = next(start + 150 for value in range(1779000000, 1789000000, 604800)
+                   for start, _ in [period_bounds(value, "weekly")]
+                   if any(goal["metric"] == "evolutions" for goal in challenge_rotation(start, "weekly")))
+        goal = next(card for card in challenge_rotation(now, "weekly") if card["metric"] == "evolutions")
+        self.engagement_run(now, evolutions=["laser"])
+        _, _, duplicate = self.engagement_run(now + 150, evolutions=["laser"])
+        self.assertNotIn(goal["id"], {item["id"] for item in duplicate["engagementRewards"]})
+        with patch("backend.app.time.time", return_value=now + 151):
+            weekly = self.client.get("/api/engagement").json["challenges"]["weekly"]
+        self.assertEqual(next(card for card in weekly if card["id"] == goal["id"])["progress"], 1)
+        _, _, completed = self.engagement_run(now + 300, evolutions=["shotgun", "railgun"])
+        self.assertIn(goal["id"], {item["id"] for item in completed["engagementRewards"]})
+        with patch("backend.app.time.time", return_value=goal["resetsAt"]):
+            next_week = self.client.get("/api/engagement").json["challenges"]["weekly"]
+        self.assertEqual(len(next_week), 5)
+        self.assertTrue(all(card["progress"] == 0 and card["unlockedAt"] is None for card in next_week))
+        self.assertNotIn(goal["id"], {card["id"] for card in next_week})

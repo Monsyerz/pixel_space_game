@@ -27,13 +27,17 @@ def main():
             return json.load(response)
 
     api("register", {"username": "restart_" + secrets.token_hex(5), "password": secrets.token_urlsafe(24)})
-    profile = api("import", {"save": {"coins": 100, "discoveredEvolutions": ["laser"]}})
+    profile = api("import", {"save": {"coins": 100, "discoveredEvolutions": ["laser"],
+                                       "ownedItems": ["support-scout-wing"]}})
     profile = api("hangar", {"revision": profile["revision"], "action": {"kind": "buy", "id": "skin-crimson"}})
+    assert [reward["id"] for reward in profile["engagementRewards"]] == ["collection-bronze"]
     run_id = api("runs", {})["runId"]
     result_path = f"runs/{run_id}/finish"
     time.sleep(1.1)
     results = dict(survival=1, kills=1, elites=0, bosses=0, pickups=0, score=100, damage=2, weapons=0)
     assert api(result_path, results)["credited"] == 1
+    engagement = api("engagement")
+    assert engagement["profile"]["runs"] == 1 and engagement["profile"]["xp"] == 2
 
     subprocess.run(args.restart, check=True)
     deadline = time.monotonic() + 60
@@ -48,12 +52,15 @@ def main():
 
     saved = api("profile")
     assert saved["id"] == profile["id"]
-    assert saved["progress"]["coins"] == 21
+    assert saved["progress"]["coins"] == 36
     assert saved["progress"]["totalKills"] == 1
     assert saved["progress"]["discoveredEvolutions"] == ["laser"]
     assert "skin-crimson" in saved["progress"]["ownedItems"]
     assert api(result_path, results)["profile"] == saved
-    print("Verified account, session, progression, purchase, and idempotent rewards after restart.")
+    restored = api("engagement")
+    assert restored["profile"] == engagement["profile"]
+    assert restored["achievements"] == engagement["achievements"]
+    print("Verified account, session, flight history, achievements, and idempotent rewards after restart.")
 
 
 if __name__ == "__main__":
