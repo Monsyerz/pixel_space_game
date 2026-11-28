@@ -51,9 +51,10 @@ test("account UI migrates guest progress, purchases online, syncs a retryable ru
     await page.locator("#shopButton").click();
     const cosmetic = page.locator(".shop-card").filter({ hasText: "Crimson" });
     await cosmetic.getByRole("button", { name: "BUY 80" }).click();
+    await page.locator("#shopFeedback").getByText(/Rewards unlocked.*Collector/).waitFor();
     await cosmetic.getByRole("button", { name: "EQUIP", exact: true }).click();
     await cosmetic.getByRole("button", { name: "EQUIPPED", exact: true }).waitFor();
-    assert.equal(await page.evaluate(() => save.coins), 100);
+    assert.equal(await page.evaluate(() => save.coins), 115);
     await page.locator("#shopBackButton").click();
 
     await page.locator("#startButton").click();
@@ -90,23 +91,47 @@ test("account UI migrates guest progress, purchases online, syncs a retryable ru
     await page.keyboard.press("p");
     await page.locator("#endRunButton").click();
     await page.locator("#runSyncStatus").getByText("Retry from Account.", { exact: false }).waitFor();
-    assert.equal(await page.evaluate(() => save.coins), 100);
+    assert.equal(await page.evaluate(() => save.coins), 115);
     await page.locator("#mainMenuButton").click();
     await page.locator("#accountButton").click();
     await page.locator("#retrySyncButton").click();
     await page.locator("#accountStatus").getByText("Run saved to your account.").waitFor();
-    assert.equal(await page.evaluate(() => save.coins), 106);
+    assert.equal(await page.evaluate(() => save.coins), 121);
     await page.reload();
     await page.getByRole("button", { name: "Account: " + username }).click();
-    assert.equal(await page.evaluate(() => save.coins), 106);
+    assert.equal(await page.evaluate(() => save.coins), 121);
 
     await page.locator("#logoutButton").click();
     await page.locator("#accountForm").waitFor();
     assert.equal(await page.evaluate(() => save.coins), 180);
     assert.equal(await page.evaluate(key => localStorage.getItem(key), saveKey), legacy);
     await authenticate(page, username, "login");
-    assert.equal(await page.evaluate(() => save.coins), 106);
+    assert.equal(await page.evaluate(() => save.coins), 121);
     await page.locator("#importGuestButton").waitFor({ state: "hidden" });
+    await page.locator("#accountBackButton").click();
+    await page.locator("#statsButton").click();
+    const records = page.locator("#engagementScreen");
+    await records.getByRole("heading", { name: username }).waitFor();
+    await records.getByRole("heading", { name: /Shotgun ·/ }).waitFor();
+    await records.getByRole("button", { name: "ACHIEVEMENTS" }).click();
+    assert.equal(await records.locator(".engagement-grid article").count(), 28);
+    await records.getByRole("button", { name: "CHALLENGES" }).click();
+    assert.equal(await records.locator(".engagement-grid article").count(), 8);
+    assert.equal(await records.getByText(/RESET IN/).count(), 2);
+    await records.getByRole("button", { name: "LEADERBOARDS" }).click();
+    await records.getByText(/YOUR RESULT.*UNRANKED/).waitFor();
+    await records.getByLabel("Ranking").selectOption("kills");
+    await records.getByLabel("Period").selectOption("all-time");
+    await records.getByRole("checkbox", { name: "Show my username on leaderboards" }).check();
+    await records.locator(".leaderboard-you").getByText(username + " (you)").waitFor();
+    await records.getByRole("checkbox", { name: "Show my username on leaderboards" }).uncheck();
+    await records.getByText(/YOUR RESULT.*UNRANKED/).waitFor();
+    await records.getByRole("button", { name: "BACK" }).click();
+    await page.locator("#shopButton").click();
+    await page.getByRole("button", { name: /Movement speed: UPGRADE/ }).click();
+    await page.getByText("Hangar updated.").waitFor();
+    await page.getByRole("button", { name: /Experience gain: UPGRADE/ }).click();
+    await page.locator("#shopFeedback").getByText(/Rewards unlocked.*Hangar Engineer/).waitFor();
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();
@@ -137,6 +162,16 @@ test("a standalone guest can export and a different origin can import the file",
     assert.equal(await online.evaluate(() => save.coins), 77);
     assert.equal(await online.evaluate(() => save.highScore), 2200);
     assert.equal(await online.evaluate(key => localStorage.getItem(key), saveKey), null);
+    await online.locator("#accountBackButton").tap();
+    await online.locator("#shopButton").tap();
+    await online.locator("#hangarEngagementButton").tap();
+    const records = online.locator("#engagementScreen");
+    await records.getByRole("heading", { name: "Recent flights" }).waitFor();
+    await records.getByRole("button", { name: "CHALLENGES" }).tap();
+    assert.equal(await records.locator(".engagement-grid article").count(), 8);
+    assert.equal(await records.locator(".engagement-panel").evaluate(panel => panel.scrollWidth <= panel.clientWidth + 1), true);
+    await records.getByRole("button", { name: "BACK" }).tap();
+    await online.locator("#shopScreen").waitFor();
   } finally {
     await browser.close();
   }

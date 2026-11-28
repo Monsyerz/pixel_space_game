@@ -77,6 +77,8 @@ let runCoins = 0;
 let runStats;
 let message = "";
 let messageTimer = 0;
+const engagementScreen = PSA.createEngagementScreen();
+let engagementFromHangar = false;
 let evolutionNotice = null;
 let audioContext;
 
@@ -103,12 +105,14 @@ const SCREEN_BY_STATE = Object.freeze({
   [GAME_STATE.SHOP]: "shopScreen",
   [GAME_STATE.CODEX]: "codexScreen",
   [GAME_STATE.ACCOUNT]: "accountScreen",
+  [GAME_STATE.ENGAGEMENT]: "engagementScreen",
   [GAME_STATE.STATS]: "statsScreen",
   [GAME_STATE.VICTORY]: "winScreen",
   [GAME_STATE.QUIT]: "quitScreen"
 });
 
 gameState.onChange((nextState, previousState) => {
+  if (previousState === GAME_STATE.ENGAGEMENT) engagementScreen.close();
   if (nextState !== GAME_STATE.PLAYING) clearInput();
   showScreen(SCREEN_BY_STATE[nextState] ?? null);
   if (nextState === GAME_STATE.PAUSED) document.getElementById("resumeButton").focus();
@@ -155,6 +159,7 @@ function useAccount(profile) {
     }
   }
   account = profile;
+  document.getElementById("statsButton").textContent = profile ? "PILOT RECORDS" : "STATS";
   save = profile ? structuredClone(profile.progress) : storage.load();
   arsenalWeaponId = save.selectedWeapon;
   updateCoinDisplays();
@@ -172,6 +177,26 @@ function renderAccount() {
   document.getElementById("exportGuestButton").classList.toggle("hidden", !guestSave);
   document.getElementById("importFileButton").classList.toggle("hidden", !account?.canImport);
   document.getElementById("retrySyncButton").classList.toggle("hidden", !(account && pendingClaim));
+}
+
+function openEngagement(fromHangar) {
+  if (!account) {
+    if (fromHangar) openAccount();
+    else openStats();
+    return;
+  }
+  engagementFromHangar = fromHangar;
+  setGameState(GAME_STATE.ENGAGEMENT);
+  document.getElementById("engagementTitle").focus();
+  engagementScreen.open();
+}
+
+function engagementNotice(rewards) {
+  if (!rewards?.length) return "";
+  const coins = rewards.reduce((sum, reward) => sum + reward.coins, 0);
+  const names = rewards.slice(0, 2).map(reward => reward.title).join(", ");
+  const additional = rewards.length > 2 ? " +" + (rewards.length - 2) + " more" : "";
+  return " Rewards unlocked · " + names + additional + " · +" + coins + " coins.";
 }
 
 function openAccount() {
@@ -267,7 +292,7 @@ async function syncFinishedRun(status) {
     const result = await accountApi.request("runs/" + claim.id + "/finish", claim.results);
     useAccount(result.profile);
     savePendingClaim(null);
-    status.textContent = "Run saved to your account.";
+    status.textContent = "Run saved to your account." + engagementNotice(result.engagementRewards);
     document.getElementById("runCoinsText").textContent = "RUN COINS: " + result.credited;
     document.getElementById("totalCoinsText").textContent = "TOTAL COINS: " + save.coins;
     return true;
@@ -320,8 +345,9 @@ async function applyProgressAction(action) {
   if (accountBusy) return { ok: false, message: "Please wait for the current account request." };
   accountBusy = true;
   try {
-    useAccount(await accountApi.request("hangar", { revision: account.revision, action }));
-    return { ok: true, state: save, message: "Hangar updated." };
+    const result = await accountApi.request("hangar", { revision: account.revision, action });
+    useAccount(result);
+    return { ok: true, state: save, message: "Hangar updated." + engagementNotice(result.engagementRewards) };
   } catch (error) {
     if (error.status === 409) {
       try {
@@ -728,7 +754,7 @@ function startRun() {
   runWeaponInventory.add(runStarter, save.weaponUpgrades);
   runCoins = 0;
   runPickups = 0;
-  runStats = { kills: 0, elites: 0, bosses: 0, damage: 0, weapons: [], previousHighScore: save.highScore };
+  runStats = { kills: 0, elites: 0, bosses: 0, damage: 0, weapons: [], evolutions: [], previousHighScore: save.highScore };
   player = entities.createPlayer(W, H);
   player.maxHp += runBonuses.health;
   player.hp = player.maxHp;
@@ -800,6 +826,7 @@ function checkWeaponEvolutions() {
   for (const entry of runWeaponInventory.getWeapons()) {
     if (!runWeaponInventory.evolve(entry.weapon.id)) continue;
     const { id, name, color } = entry.weapon.evolution;
+    runStats.evolutions.push(id);
     evolutionNotice = { name, color, life: 2.6 };
     explode(player.x, player.y, 24, color);
     playEvolutionSound();
@@ -1314,7 +1341,11 @@ function endRun() {
   if (account && runId) {
     savePendingClaim({
       id: runId,
-      results: { ...values, pickups: runPickups, score: runMetrics.score, discoveries: save.discoveredEvolutions.filter(id => !account.progress.discoveredEvolutions.includes(id)) }
+      results: {
+        ...values, pickups: runPickups, score: runMetrics.score, distance: Math.floor(runMetrics.distance),
+        evolutions: runStats.evolutions,
+        discoveries: runStats.evolutions.filter(id => !account.progress.discoveredEvolutions.includes(id))
+      }
     });
     runId = null;
     syncStatus.textContent = "Saving run to your account…";
@@ -2062,7 +2093,13 @@ document.getElementById("startButton").addEventListener("click", openStartingWea
 document.getElementById("confirmStartButton").addEventListener("click", startFromSelection);
 document.getElementById("weaponSelectionBackButton").addEventListener("click", openMenu);
 document.getElementById("shopButton").addEventListener("click", openShop);
-document.getElementById("statsButton").addEventListener("click", openStats);
+document.getElementById("statsButton").addEventListener("click", () => openEngagement(false));
+document.getElementById("hangarEngagementButton").addEventListener("click", () => openEngagement(true));
+document.getElementById("engagementBackButton").addEventListener("click", () => {
+  if (engagementFromHangar) openShop();
+  else openMenu();
+  document.getElementById(engagementFromHangar ? "hangarEngagementButton" : "statsButton").focus();
+});
 document.getElementById("quitButton").addEventListener("click", () => {
   setGameState(GAME_STATE.QUIT);
 });

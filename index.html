@@ -102,6 +102,7 @@
         <div id="shopContent"></div>
         <div class="row">
           <button id="codexButton" type="button">WEAPON EVOLUTION</button>
+          <button id="hangarEngagementButton" type="button">PILOT RECORDS</button>
           <button id="shopBackButton" class="secondary" type="button">BACK</button>
         </div>
       </div>
@@ -123,6 +124,18 @@
         <h2>STATS</h2>
         <div id="statsList" class="stats-list"></div>
         <button id="statsBackButton" class="secondary" type="button">BACK</button>
+      </div>
+    </section>
+
+    <section id="engagementScreen" class="screen hidden" aria-labelledby="engagementTitle">
+      <div class="panel engagement-panel">
+        <header class="engagement-heading">
+          <h2 id="engagementTitle" tabindex="-1">PILOT RECORDS</h2>
+          <button id="engagementBackButton" class="secondary" type="button">BACK</button>
+          <nav id="engagementNav" aria-label="Pilot records views"></nav>
+        </header>
+        <p id="engagementStatus" role="status"></p>
+        <div id="engagementBody"></div>
       </div>
     </section>
 
@@ -175,6 +188,7 @@
   <script src="js/systems.js" defer></script>
   <script src="js/entities.js" defer></script>
   <script src="js/account.js" defer></script>
+  <script src="js/engagement.js" defer></script>
   <script src="js/game.js" defer></script>
 </body>
 </html>
