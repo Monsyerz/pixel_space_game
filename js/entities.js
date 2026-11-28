@@ -31,6 +31,7 @@
       projectileType: weapon.projectileType || "laser",
       remainingHits: weapon.penetration || 1,
       hitTargets: [],
+      evolution: weapon.evolution,
       blastRadius: weapon.blastRadius || 0,
       splashDamage: weapon.splashDamage || 0,
       splashRadius: weapon.splashRadius || 0
@@ -103,7 +104,7 @@
     return { x, y, type, weaponId, w: 20, h: 20, speed: 95, age: 0 };
   }
 
-  function createParticle(x, y) {
+  function createParticle(x, y, color) {
     return {
       x,
       y,
@@ -111,6 +112,7 @@
       vy: (Math.random() - 0.5) * 220,
       life: 0.25 + Math.random() * 0.5,
       maxLife: 0.75,
+      color,
       size: 2 + Math.random() * 5
     };
   }

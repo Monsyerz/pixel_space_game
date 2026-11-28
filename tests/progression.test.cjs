@@ -127,3 +127,18 @@ test("all evolution recipes require both run levels and survive later pickups on
     assert.equal(inventory.getWeapons()[0].weapon.evolution, undefined);
   }
 });
+
+test("discovery migration preserves known ids, filters invalid entries and retains progression", () => {
+  const { PSA } = fixture({
+    saveVersion: 4, discoveredEvolutions: ["laser", "laser", "__proto__", "plasma", 3],
+    coins: 17, pilotUpgrades: { damage: 2 }, weaponUpgrades: { plasma: { damage: 3 } }
+  });
+  const save = PSA.storage.load();
+  assert.deepEqual(Array.from(save.discoveredEvolutions), ["laser", "plasma"]);
+  assert.equal(save.coins, 17);
+  assert.equal(save.pilotUpgrades.damage, 2);
+  assert.equal(save.weaponUpgrades.plasma.damage, 3);
+  assert.equal(PSA.storage.save(save), true);
+  assert.deepEqual(Array.from(PSA.storage.load().discoveredEvolutions), ["laser", "plasma"]);
+  assert.deepEqual(Array.from(fixture({ saveVersion: 3 }).PSA.storage.load().discoveredEvolutions), []);
+});

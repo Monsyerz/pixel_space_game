@@ -11,7 +11,8 @@
     SAVE_VERSION,
     SHOP_ITEMS,
     WEAPON_UPGRADE_COSTS,
-    WEAPON_DEFINITIONS
+    WEAPON_DEFINITIONS,
+    WEAPON_EVOLUTIONS
   } = PSA;
   const knownOwnedItemIds = new Set([
     ...SHOP_ITEMS.map(item => item.id),
@@ -94,6 +95,9 @@
       runRecords: Object.fromEntries(Object.keys(RUN_RECORDS).map(id => [
         id, safeInteger(parsed.runRecords?.[id], 0)
       ])),
+      discoveredEvolutions: Array.isArray(parsed.discoveredEvolutions)
+        ? [...new Set(parsed.discoveredEvolutions.filter(id => typeof id === "string" && Object.hasOwn(WEAPON_EVOLUTIONS, id)))]
+        : [],
       selectedSkin: parsed.selectedSkin,
       selectedTrail: parsed.selectedTrail,
       selectedSupport: parsed.selectedSupport

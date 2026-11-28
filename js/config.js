@@ -32,7 +32,7 @@
   });
 
   PSA.SAVE_KEY = "pixelSpaceAssaultSaveV2";
-  PSA.SAVE_VERSION = 4;
+  PSA.SAVE_VERSION = 5;
 
   PSA.WEAPON_UPGRADE_COSTS = Object.freeze([100, 250, 500, 1000]);
   PSA.PILOT_UPGRADES = Object.freeze([
@@ -105,7 +105,7 @@
     ["laser", "lightning", "Twin Pulse", "#66ffb8",
       "A pair of parallel energy bolts cuts through enemy columns.", { damageScale: 0.72, penetrationBonus: 1, offset: 8 }],
     ["shotgun", "plasma", "Nova Burst", "#ff83e1",
-      "A broader fan of piercing pellets covers overlapping lanes.", { pelletsBonus: 2, spreadScale: 1.25, penetrationBonus: 1, damageScale: 0.90 }],
+      "A broader fan of piercing pellets covers overlapping lanes.", { pelletsBonus: 2, spreadScale: 1.25, lifeScale: 1.2, penetrationBonus: 1, damageScale: 0.90 }],
     ["lightning", "railgun", "Feedback Storm", "#7df3ff",
       "Lightning reaches more targets and discharges back into its first target.", { chainBonus: 2, echoScale: 0.50 }],
     ["rocket", "shotgun", "Scatterhead", "#ffcf5a",

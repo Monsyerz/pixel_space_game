@@ -102,6 +102,7 @@
       runtime.damage *= stats.damageScale ?? 1;
       if (stats.penetrationBonus) runtime.penetration += stats.penetrationBonus;
       if (stats.pelletsBonus) runtime.pellets += stats.pelletsBonus;
+      if (stats.lifeScale) runtime.projectileLife *= stats.lifeScale;
       if (stats.spreadScale) runtime.spread *= stats.spreadScale;
       if (stats.chainBonus) runtime.chain += stats.chainBonus;
     }

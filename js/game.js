@@ -15,6 +15,7 @@ const {
   createEncounterManager,
   createRunWeaponInventory,
   ENCOUNTER_DEFINITIONS,
+  EVOLUTION_BALANCE,
   formatRunDistance,
   formatRunTime,
   GAME_STATE,
@@ -28,6 +29,7 @@ const {
   setGameState,
   storage,
   WEAPON_DEFINITIONS,
+  WEAPON_EVOLUTIONS,
   WEAPON_DROP_CHANCE,
   WEAPON_UPGRADE_COSTS
 } = window.PSA;
@@ -51,6 +53,7 @@ let drops = [];
 let particles = [];
 let lightningEffects = [];
 let blastEffects = [];
+let plasmaPulses = [];
 let boss = null;
 let player = null;
 let runBonuses = {};
@@ -66,6 +69,8 @@ let runCoins = 0;
 let runStats;
 let message = "";
 let messageTimer = 0;
+let evolutionNotice = null;
+let audioContext;
 
 function persistSave() {
   const saved = storage.save(save);
@@ -425,6 +430,14 @@ function initStars() {
 }
 
 function startRun() {
+  if (window.AudioContext && navigator.userActivation?.isActive) {
+    try {
+      audioContext ??= new AudioContext();
+      audioContext.resume().catch(() => {});
+    } catch {
+      audioContext = null;
+    }
+  }
   difficultyManager.reset();
   encounterManager.reset();
   runWeaponInventory.reset();
@@ -465,6 +478,8 @@ function resetRunObjects() {
   particles = [];
   lightningEffects = [];
   blastEffects = [];
+  plasmaPulses = [];
+  evolutionNotice = null;
   boss = null;
 }
 
@@ -487,14 +502,63 @@ function gainExperience(base) {
     const entry = runWeaponInventory.collect(runStarter, save.weaponUpgrades);
     message = `PILOT LEVEL UP • ${entry.weapon.shortName} +${entry.temporaryLevel}`;
     messageTimer = 1.8;
+    upgradeStarterPartner();
+    checkWeaponEvolutions();
   }
 }
 
+function upgradeStarterPartner() {
+  const starter = runWeaponInventory.getWeapons().find(entry => entry.weapon.id === runStarter);
+  if (starter.temporaryLevel < EVOLUTION_BALANCE.weaponLevel) return;
+  const { partner } = WEAPON_EVOLUTIONS[runStarter];
+  const entry = runWeaponInventory.getWeapons().find(candidate => candidate.weapon.id === partner);
+  if (entry && entry.temporaryLevel < EVOLUTION_BALANCE.partnerLevel) {
+    runWeaponInventory.collect(partner, save.weaponUpgrades);
+  }
+}
+
+function checkWeaponEvolutions() {
+  let discoveryChanged = false;
+  for (const entry of runWeaponInventory.getWeapons()) {
+    if (!runWeaponInventory.evolve(entry.weapon.id)) continue;
+    const { id, name, color } = entry.weapon.evolution;
+    evolutionNotice = { name, color, life: 2.6 };
+    explode(player.x, player.y, 24, color);
+    playEvolutionSound();
+    if (!save.discoveredEvolutions.includes(id)) {
+      save.discoveredEvolutions.push(id);
+      discoveryChanged = true;
+    }
+  }
+  if (discoveryChanged) persistSave();
+}
+
+function playEvolutionSound() {
+  if (audioContext?.state !== "running") return;
+  const tone = audioContext.createOscillator();
+  const gain = audioContext.createGain();
+  const now = audioContext.currentTime;
+  tone.type = "triangle";
+  tone.frequency.setValueAtTime(440, now);
+  tone.frequency.setValueAtTime(660, now + 0.08);
+  tone.frequency.setValueAtTime(880, now + 0.16);
+  gain.gain.setValueAtTime(0.09, now);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + 0.34);
+  tone.connect(gain).connect(audioContext.destination);
+  tone.start(now);
+  tone.stop(now + 0.35);
+}
+
 function fireProjectileWeapon(weapon) {
-  for (let i = 0; i < weapon.pellets; i++) {
+  const twinOffset = weapon.evolution?.stats.offset;
+  const count = twinOffset ? 2 : weapon.pellets;
+  if (bullets.length + count > EVOLUTION_BALANCE.maximumPlayerBullets) return false;
+  for (let i = 0; i < count; i++) {
     const progress = weapon.pellets === 1 ? 0.5 : i / (weapon.pellets - 1);
     const angle = (progress - 0.5) * weapon.spread;
-    bullets.push(entities.createPlayerProjectile(player, weapon, angle));
+    const bullet = entities.createPlayerProjectile(player, weapon, angle);
+    if (twinOffset) bullet.x += i === 0 ? -twinOffset : twinOffset;
+    bullets.push(bullet);
   }
 
   return true;
@@ -517,6 +581,7 @@ function damageImmediateTarget(target, damage) {
 
 function fireLightningWeapon(weapon) {
   const struckTargets = new Set();
+  let firstTarget;
   let sourceX = player.x;
   let sourceY = player.y - 18;
 
@@ -527,7 +592,8 @@ function fireLightningWeapon(weapon) {
 
     const targetX = target.x;
     const targetY = target.y;
-    lightningEffects.push({
+    firstTarget ??= target;
+    if (lightningEffects.length < EVOLUTION_BALANCE.maximumEffects) lightningEffects.push({
       x1: sourceX,
       y1: sourceY,
       x2: targetX,
@@ -542,8 +608,12 @@ function fireLightningWeapon(weapon) {
     sourceY = targetY;
   }
 
-  if (struckTargets.size === 0) return false;
-  return true;
+  const echo = weapon.evolution?.stats.echoScale;
+  if (echo && firstTarget?.hp > 0) {
+    damageImmediateTarget(firstTarget, weapon.damage * echo);
+    addBlastEffect(firstTarget.x, firstTarget.y, 24, weapon.effectColor);
+  }
+  return struckTargets.size > 0;
 }
 
 function firePlayer() {
@@ -727,9 +797,12 @@ function dropUpgrade(x, y) {
 }
 
 function dropWeapon(x, y, guaranteed = false) {
-  if (!guaranteed && Math.random() >= WEAPON_DROP_CHANCE) return;
+  const { partner } = WEAPON_EVOLUTIONS[runStarter];
+  const milestone = (runStats.kills + 1) % EVOLUTION_BALANCE.partnerDropEveryKills === 0;
+  const needsPartner = milestone && !runWeaponInventory.has(partner) && !drops.some(drop => drop.weaponId === partner);
+  if (!needsPartner && !guaranteed && Math.random() >= WEAPON_DROP_CHANCE) return;
   const weaponIds = Object.keys(WEAPON_DEFINITIONS);
-  const weaponId = weaponIds[Math.floor(Math.random() * weaponIds.length)];
+  const weaponId = needsPartner ? partner : weaponIds[Math.floor(Math.random() * weaponIds.length)];
   // Leave any coin/heal pickup from the same enemy visible beside the weapon.
   const offsetX = x > W - 38 ? x - 24 : x + 24;
   const dropX = Math.max(14, Math.min(W - 14, offsetX));
@@ -748,6 +821,8 @@ function applyDrop(type, weaponId = null) {
       ? `${entry.weapon.shortName} +${entry.temporaryLevel} (DUPLICATE)`
       : `NEW WEAPON: ${entry.weapon.shortName}`;
     messageTimer = 1.8;
+    upgradeStarterPartner();
+    checkWeaponEvolutions();
     updateHud();
     return;
   }
@@ -765,13 +840,15 @@ function applyDrop(type, weaponId = null) {
   }
 }
 
-function explode(x, y, count = 10) {
-  for (let i = 0; i < count; i++) {
-    particles.push(entities.createParticle(x, y));
+function explode(x, y, count = 10, color) {
+  const available = Math.min(count, EVOLUTION_BALANCE.maximumParticles - particles.length);
+  for (let i = 0; i < available; i++) {
+    particles.push(entities.createParticle(x, y, color));
   }
 }
 
 function addBlastEffect(x, y, radius, color) {
+  if (blastEffects.length >= EVOLUTION_BALANCE.maximumEffects) return;
   blastEffects.push({
     x,
     y,
@@ -794,26 +871,74 @@ function damageArea(x, y, radius, damage, excludedTarget = null) {
   }
 }
 
+function launchFragments(bullet) {
+  const stats = bullet.evolution.stats;
+  const fragment = {
+    damage: bullet.damage * stats.fragmentDamageScale,
+    projectileColor: bullet.color,
+    projectileSpeed: stats.fragmentSpeed,
+    projectileLife: stats.fragmentLife,
+    projectileWidth: 5,
+    projectileHeight: 8
+  };
+  if (bullets.length + stats.fragments > EVOLUTION_BALANCE.maximumPlayerBullets) return;
+  const blastTargets = validTargets().filter(target =>
+    Math.hypot(target.x - bullet.x, target.y - bullet.y) <= bullet.blastRadius
+  );
+  for (let i = 0; i < stats.fragments; i++) {
+    const angle = (i / (stats.fragments - 1) - 0.5) * stats.fragmentSpread;
+    const shot = entities.createPlayerProjectile({ x: bullet.x, y: bullet.y + 18 }, fragment, angle);
+    // Only targets that escaped the initial blast can be hit by its fragments.
+    shot.hitTargets.push(...blastTargets);
+    bullets.push(shot);
+  }
+}
+
+function updatePlasmaPulses(dt) {
+  for (let i = plasmaPulses.length - 1; i >= 0; i--) {
+    const pulse = plasmaPulses[i];
+    pulse.life -= dt;
+    if (pulse.life > 0) continue;
+    plasmaPulses.splice(i, 1);
+    damageArea(pulse.x, pulse.y, pulse.radius, pulse.damage);
+    addBlastEffect(pulse.x, pulse.y, pulse.radius, pulse.color);
+    explode(pulse.x, pulse.y, 12, pulse.color);
+  }
+}
+
 function resolveProjectileImpact(bullet, target) {
   if (bullet.hitTargets.includes(target)) return false;
   bullet.hitTargets.push(target);
+  const stats = bullet.evolution?.stats;
 
   if (bullet.projectileType === "rocket") {
-    addBlastEffect(bullet.x, bullet.y, bullet.blastRadius, "#ff9a5b");
-    explode(bullet.x, bullet.y, 26);
+    addBlastEffect(bullet.x, bullet.y, bullet.blastRadius, bullet.evolution?.color ?? "#ff9a5b");
+    explode(bullet.x, bullet.y, 26, bullet.evolution?.color);
+    if (stats?.fragments) launchFragments(bullet);
     damageArea(bullet.x, bullet.y, bullet.blastRadius, bullet.damage);
     return true;
   }
 
   if (bullet.projectileType === "plasma") {
     damageImmediateTarget(target, bullet.damage);
-    addBlastEffect(bullet.x, bullet.y, bullet.splashRadius, "#d278ff");
-    explode(bullet.x, bullet.y, 16);
+    addBlastEffect(bullet.x, bullet.y, bullet.splashRadius, bullet.evolution?.color ?? "#d278ff");
+    explode(bullet.x, bullet.y, 16, bullet.evolution?.color);
+    if (stats?.pulseDelay && plasmaPulses.length < EVOLUTION_BALANCE.maximumEffects) {
+      plasmaPulses.push({
+        x: bullet.x, y: bullet.y, color: bullet.color, life: stats.pulseDelay,
+        radius: bullet.splashRadius * stats.pulseRadiusScale,
+        damage: bullet.damage * stats.pulseDamageScale
+      });
+    }
     damageArea(bullet.x, bullet.y, bullet.splashRadius, bullet.splashDamage, target);
     return true;
   }
 
-  damageImmediateTarget(target, bullet.damage);
+  const charge = stats?.chargePerHit
+    ? Math.min(bullet.hitTargets.length - 1, stats.maximumChargeHits) * stats.chargePerHit
+    : 0;
+  damageImmediateTarget(target, bullet.damage * (1 + charge));
+  if (bullet.evolution) explode(bullet.x, bullet.y, 4, bullet.color);
   bullet.remainingHits--;
   return bullet.remainingHits <= 0;
 }
@@ -837,6 +962,7 @@ function killEnemy(index) {
   explode(enemy.x, enemy.y, 12);
   dropUpgrade(enemy.x, enemy.y);
   dropWeapon(enemy.x, enemy.y, enemy.elite);
+  enemy.dead = true;
   enemies.splice(index, 1);
   runStats.kills++;
   if (enemy.elite) runStats.elites++;
@@ -915,6 +1041,7 @@ function updatePlayer(dt) {
   for (const entry of runWeaponInventory.getWeapons()) entry.fireCooldown -= dt;
   player.invincible -= dt;
   messageTimer -= dt;
+  if (evolutionNotice) evolutionNotice.life -= dt;
 
   let dx = 0;
   let dy = 0;
@@ -1059,11 +1186,12 @@ function updateEnemies(dt) {
 }
 
 function resolvePlayerBulletHits() {
+  const targets = [...enemies];
   for (let i = bullets.length - 1; i >= 0; i--) {
     const bullet = bullets[i];
     let consumed = false;
 
-    for (const enemy of [...enemies]) {
+    for (const enemy of targets) {
       if (
         !enemy.dead
         && !bullet.hitTargets.includes(enemy)
@@ -1165,7 +1293,7 @@ function updateSupport(dt) {
       runSupport.cooldown = 0.1;
       return;
     }
-    lightningEffects.push({ x1: x, y1: y, x2: target.x, y2: target.y,
+    if (lightningEffects.length < EVOLUTION_BALANCE.maximumEffects) lightningEffects.push({ x1: x, y1: y, x2: target.x, y2: target.y,
       life: 0.12, maxLife: 0.12, color: item.color });
     damageImmediateTarget(target, item.damage);
   }
@@ -1201,6 +1329,7 @@ function update(dt) {
   updateEnemies(dt);
   if (!gameState.is(GAME_STATE.PLAYING)) return;
   resolvePlayerBulletHits();
+  updatePlasmaPulses(dt);
   updateBoss(dt);
   if (!gameState.is(GAME_STATE.PLAYING)) return;
   updateSupport(dt);
@@ -1366,6 +1495,13 @@ function drawProjectiles() {
     const x = Math.round(bullet.x);
     const y = Math.round(bullet.y);
 
+    if (bullet.evolution) {
+      ctx.fillStyle = bullet.color;
+      ctx.globalAlpha = 0.30;
+      ctx.fillRect(x - bullet.w / 2 - 2, y - bullet.h / 2, bullet.w + 4, bullet.h + 7);
+      ctx.globalAlpha = 1;
+    }
+
     if (bullet.projectileType === "rocket") {
       ctx.fillStyle = "#ffdf72";
       ctx.fillRect(x - 3, y + 7, 6, 7);
@@ -1429,6 +1565,14 @@ function drawLightningEffects() {
 }
 
 function drawBlastEffects() {
+  for (const pulse of plasmaPulses) {
+    ctx.strokeStyle = pulse.color;
+    ctx.globalAlpha = 0.55;
+    ctx.beginPath();
+    ctx.arc(pulse.x, pulse.y, pulse.radius, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
   for (const effect of blastEffects) {
     const progress = 1 - effect.life / effect.maxLife;
     const radius = Math.max(4, effect.radius * progress);
@@ -1450,23 +1594,24 @@ function drawBlastEffects() {
 function drawParticles() {
   for (const particle of particles) {
     ctx.globalAlpha = Math.max(0, particle.life / particle.maxLife);
-    ctx.fillStyle = "#ffcf57";
+    ctx.fillStyle = particle.color ?? "#ffcf57";
     ctx.fillRect(Math.round(particle.x), Math.round(particle.y), particle.size, particle.size);
   }
   ctx.globalAlpha = 1;
 }
 
 function drawMessage() {
-  if (messageTimer <= 0) return;
+  const notice = evolutionNotice?.life > 0 ? evolutionNotice : null;
+  if (!notice && messageTimer <= 0) return;
   ctx.fillStyle = "rgba(0, 0, 0, 0.72)";
   ctx.fillRect(170, 260, 460, 72);
-  ctx.strokeStyle = "#59ecff";
+  ctx.strokeStyle = notice?.color ?? "#59ecff";
   ctx.strokeRect(170.5, 260.5, 459, 71);
   ctx.fillStyle = "#ffffff";
   ctx.font = "bold 30px Courier New";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText(message, W / 2, 296);
+  ctx.fillText(notice ? `EVOLVED: ${notice.name.toUpperCase()}` : message, W / 2, 296, 435);
 }
 
 function draw() {
