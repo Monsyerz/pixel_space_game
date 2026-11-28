@@ -16,3 +16,13 @@ Desktop.ini
 *.temp
 *.bak
 .cache/
+
+# Local backend configuration and Python build artifacts
+.env
+.env.*
+!.env.example
+.secrets/
+.venv/
+__pycache__/
+*.py[cod]
+*.sqlite3

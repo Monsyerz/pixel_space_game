@@ -1,0 +1,149 @@
+import os
+import secrets
+import tempfile
+import unittest
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from unittest.mock import patch
+
+from alembic import command
+from alembic.config import Config
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from backend.app import COOKIE, create_app
+from backend.db import Player
+
+HEADER = {"X-PSA-Request": "1"}
+PASSWORD = "test-only-passphrase"
+
+
+class BackendTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.directory = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(cls.directory.cleanup)
+        cls.url = os.getenv("PSA_TEST_DATABASE_URL", "sqlite:///" + str(Path(cls.directory.name) / "qa.sqlite3"))
+        with patch.dict(os.environ, {"DATABASE_URL": cls.url}):
+            command.upgrade(Config("alembic.ini"), "head")
+        cls.app = create_app(cls.url)
+        cls.app.testing = True
+        cls.addClassCleanup(cls.app.extensions["pixel_engine"].dispose)
+
+    def setUp(self):
+        self.client = self.app.test_client()
+        self.name = "pilot_" + secrets.token_hex(5)
+
+    def post(self, path, data=None, client=None):
+        return (client or self.client).post("/api/" + path, json=data or {}, headers=HEADER)
+
+    def register(self):
+        response = self.post("register", {"username": self.name, "password": PASSWORD})
+        self.assertEqual(response.status_code, 201, response.json)
+        return response.json
+
+    def import_progress(self, **changes):
+        response = self.post("import", {"save": changes})
+        self.assertEqual(response.status_code, 200, response.json)
+        return response.json
+
+    def test_authentication_cookie_logout_and_account_isolation(self):
+        self.assertEqual(self.client.get("/api/profile").status_code, 401)
+        self.assertEqual(self.client.post("/api/register", json={}).status_code, 415)
+        profile = self.register()
+        self.assertNotIn("password", profile)
+        token = self.client.get_cookie(COOKIE)
+        self.assertTrue(token.http_only)
+        self.assertEqual(token.same_site, "Lax")
+        with Session(self.app.extensions["pixel_engine"]) as db:
+            player = db.execute(select(Player).where(Player.id == profile["id"])).scalar_one()
+            self.assertNotEqual(player.password_hash, PASSWORD)
+        self.assertEqual(self.post("register", {"username": self.name.upper(), "password": PASSWORD}).status_code, 409)
+        self.assertEqual(self.post("logout").status_code, 200)
+        self.client.set_cookie(COOKIE, token.value)
+        self.assertEqual(self.client.get("/api/profile").status_code, 401)
+        self.assertEqual(self.post("login", {"username": self.name, "password": "incorrect"}).status_code, 401)
+        self.assertEqual(self.post("login", {"username": self.name.upper(), "password": PASSWORD}).status_code, 200)
+        self.assertEqual(self.app.test_client().get("/api/profile").status_code, 401)
+
+    def test_migration_is_one_time_and_sanitized(self):
+        self.register()
+        result = self.import_progress(
+            coins=150, totalKills=12, selectedWeapon="weapon-twin-laser",
+            selectedSkin="skin-crimson", ownedItems=["skin-crimson", {}, "unknown"],
+            weaponUpgrades={"shotgun": {"damage": 4}}, pilotUpgrades={"health": 99},
+            discoveredEvolutions=["laser", "laser", "invalid"], runRecords={"bosses": 2},
+        )
+        progress = result["progress"]
+        self.assertEqual(progress["coins"], 150)
+        self.assertEqual(progress["runRecords"]["bosses"], 2)
+        self.assertEqual(progress["selectedWeapon"], "shotgun")
+        self.assertEqual(progress["selectedSkin"], "skin-crimson")
+        self.assertEqual(progress["weaponUpgrades"]["shotgun"]["damage"], 4)
+        self.assertEqual(progress["pilotUpgrades"]["health"], 3)
+        self.assertEqual(progress["discoveredEvolutions"], ["laser"])
+        self.assertNotIn("unknown", progress["ownedItems"])
+        self.assertFalse(result["canImport"])
+        self.assertEqual(self.post("import", {"save": {"coins": 99}}).status_code, 409)
+
+    def test_server_prices_stale_purchase_and_persistence(self):
+        self.register()
+        account = self.import_progress(coins=120)
+        buy = {"revision": account["revision"], "action": {"kind": "buy", "id": "skin-crimson", "price": -200}}
+        result = self.post("hangar", buy)
+        self.assertEqual(result.status_code, 200, result.json)
+        self.assertEqual(result.json["progress"]["coins"], 40)
+        self.assertEqual(self.post("hangar", buy).status_code, 409)
+        revision = result.json["revision"]
+        equip = {"revision": revision, "action": {"kind": "equip", "id": "skin-neon-ghost"}}
+        self.assertEqual(self.post("hangar", equip).status_code, 409)
+        expensive = {"revision": revision, "action": {"kind": "weapon", "id": "laser", "stat": "damage"}}
+        self.assertEqual(self.post("hangar", expensive).status_code, 409)
+        pilot = self.post("hangar", {"revision": revision, "action": {"kind": "pilot", "id": "health"}})
+        self.assertEqual(pilot.json["progress"]["coins"], 5)
+        self.assertEqual(pilot.json["progress"]["pilotUpgrades"]["health"], 1)
+
+        restarted = create_app(self.url)
+        try:
+            client = restarted.test_client()
+            client.set_cookie(COOKIE, self.client.get_cookie(COOKIE).value)
+            profile = client.get("/api/profile").json
+            self.assertEqual(profile["progress"]["coins"], 5)
+            self.assertIn("skin-crimson", profile["progress"]["ownedItems"])
+        finally:
+            restarted.extensions["pixel_engine"].dispose()
+
+    @unittest.skipUnless(os.getenv("PSA_TEST_DATABASE_URL", "").startswith("postgresql"), "row locks require PostgreSQL")
+    def test_concurrent_purchases_serialize(self):
+        self.register()
+        profile = self.import_progress(coins=120)
+        token = self.client.get_cookie(COOKIE).value
+
+        def buy(item):
+            with self.app.test_client() as client:
+                client.set_cookie(COOKIE, token)
+                return self.post("hangar", {"revision": profile["revision"], "action": {"kind": "buy", "id": item}}, client).status_code
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            self.assertEqual(sorted(pool.map(buy, ["skin-crimson", "skin-neon-ghost"])), [200, 409])
+        current = self.client.get("/api/profile").json["progress"]
+        self.assertIn(current["coins"], [0, 40])
+
+    def test_run_limits_reward_and_replay(self):
+        self.register()
+        self.import_progress(coins=10, pilotUpgrades={"coins": 2})
+        with patch("backend.app.time.time", return_value=1000):
+            run = self.post("runs").json["runId"]
+        totals = {"survival": 90, "kills": 8, "elites": 1, "bosses": 1, "pickups": 3,
+                  "score": 3200, "damage": 70, "weapons": 2, "coins": 99999, "discoveries": ["laser"]}
+        with patch("backend.app.time.time", return_value=1090):
+            self.assertEqual(self.post(f"runs/{run}/finish", {**totals, "kills": 900}).status_code, 400)
+            claim = self.post(f"runs/{run}/finish", totals)
+            self.assertEqual(claim.status_code, 200, claim.json)
+            self.assertEqual(claim.json["credited"], 38)
+            self.assertEqual(claim.json["profile"]["progress"]["coins"], 48)
+            self.assertEqual(claim.json["profile"]["progress"]["discoveredEvolutions"], ["laser"])
+            self.assertEqual(self.post(f"runs/{run}/finish", totals).json, claim.json)
+            active = self.post("runs").json["runId"]
+            self.assertNotEqual(self.post("runs").json["runId"], active)
+            self.assertEqual(self.post(f"runs/{active}/finish", totals).status_code, 409)
