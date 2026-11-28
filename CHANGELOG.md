@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Backend and account persistence
+
+- Added Flask account registration, sign-in, sign-out, and persistent progress through SQLAlchemy and PostgreSQL.
+- Hangar transactions validate ownership, balances, levels, prices, and account revisions on the server. Run rewards use bounded summaries and a single claim per run.
+- Added one-time guest save import by same-origin copy or JSON file. Guest mode and its existing local saves remain available.
+- Added a non-root application image, separate Alembic migration service, PostgreSQL health checks, and a named database volume.
+- Verified API and browser integration against PostgreSQL 18, including concurrent purchases, a real database process restart, retrying a run claim, and moving a guest save across origins. Docker container execution requires a Docker-enabled host.
+
 ### Weapon Evolution Update
 
 - Added six run-only evolutions. Each recipe requires a weapon at +3 and its compatible partner at +1. Evolutions have a dedicated notification, new combat effects, and a synthesized audio cue on supported browsers.

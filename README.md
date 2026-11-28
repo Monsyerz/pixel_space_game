@@ -105,6 +105,72 @@ pixel-space-assault/
 └── .gitignore
 ```
 
+## Run with accounts and PostgreSQL
+
+Docker Compose starts PostgreSQL, applies Alembic migrations, then starts the
+Flask application. Copy `.env.example` to `.env` and set a unique
+`POSTGRES_PASSWORD`. Keep `.env` local.
+
+```sh
+docker compose up --build --wait
+```
+
+Open **http://127.0.0.1:8080** and choose **Account → Register**. Sign in from the
+same menu on another browser to access the same progression. For local
+development without containers, install `requirements.txt`, set
+`DATABASE_URL` to your PostgreSQL connection URL using the
+`postgresql+psycopg://` scheme, then run:
+
+```sh
+python -m alembic upgrade head
+python -m waitress --listen=127.0.0.1:8080 --call backend.app:create_app
+```
+
+### Move an existing guest save
+
+- On the same game URL, sign into a new account and choose **Copy Guest Save**.
+- If the save is under another URL or in a local copy of the game, open
+  **Account → Export Guest Save** there. In the Flask-hosted game, choose
+  **Import Save File** after signing in.
+- Import is available before starting a run, choosing an online loadout, or
+  making purchases. It copies recognized progress and clamps imported currency
+  to 1,000,000 coins. The original browser save stays available in guest mode.
+
+Account coins are credited when the server accepts the end-of-run summary. If
+the connection drops, use **Account → Retry Run Save**. Claim retries are
+idempotent. Starting an account run in another tab or device replaces the
+prior unfinished run, so use one active run per account.
+
+### Persistence and testing
+
+Compose stores PostgreSQL data in the named `player-data` volume. Keep that
+volume when recreating services and back it up before changing the database
+major version. For a disposable test deployment, the restart test creates a
+test account, records a purchase and a run, restarts both services, and checks
+that the account, session, and coin balance survived:
+
+```sh
+python tests/restart_persistence.py http://127.0.0.1:8080 docker compose restart db web
+```
+
+Run `python -m unittest discover -s tests -p "test_backend.py" -v` for backend
+tests. Set `PSA_TEST_DATABASE_URL` to a disposable PostgreSQL database to
+exercise PostgreSQL concurrency and migrations. Set `PSA_TEST_BASE_URL` to a
+running test deployment to include the online browser tests:
+
+```sh
+node tests/catalog.cjs
+node --test tests/progression.test.cjs tests/browser.cjs tests/account-browser.cjs
+```
+
+The API calculates rewards and validates prices, balances, ownership, levels,
+and one-time claims. Combat still runs in the browser. Timing and count checks
+bound what a summary can claim, but cannot prove that every shot was played.
+Imported data is also client-supplied. These accounts are for personal
+progression. Public competition or valuable currency would need verifiable
+combat and stronger signup and authentication controls. For deployment beyond
+loopback, use HTTPS and set `COOKIE_SECURE=1`.
+
 ## Running Locally
 
 Nothing needs to be installed or built. Open `index.html` in a modern web
@@ -126,14 +192,16 @@ existing Playwright module. The game itself has no package dependencies.
 
 ## Technology and Privacy
 
-The project uses HTML, CSS, vanilla JavaScript, Canvas, and Web Audio for the
-optional evolution cue. It does
-not use external libraries, frameworks, CDNs, fonts, assets, APIs, or network
-services. The game does not send player data outside the browser.
+The game client uses HTML, CSS, vanilla JavaScript, Canvas, and Web Audio for
+the optional evolution cue. Guest play stores progress in the browser.
+Signing in sends account actions and run summaries to the same-origin Flask
+API, which stores account data in PostgreSQL. The service does not use any
+third-party identity or gameplay APIs.
 
 ## GitHub Pages
 
-The game can be published from GitHub without a build process:
+The guest build can be published from GitHub without a build process. Accounts
+require the Flask deployment and PostgreSQL:
 
 1. Open `Settings` → `Pages` in the repository.
 2. Select `Deploy from a branch`.
