@@ -71,6 +71,30 @@ and Codex discoveries stay saved.
 The first boss arrives after the active encounter ends past 420 km. Another
 boss is scheduled 600 km after each spawn.
 
+## Phase 5 · Pilot Records
+
+Sign in and choose **Pilot Records** from the main menu or Hangar. The new
+screen shows account XP and level, career totals, favorite starter, personal
+records, recent flights, achievements, challenges, and rankings. Guest mode
+continues to work with its own local save.
+
+- **Achievements** offers 28 goals across seven categories, with Bronze,
+  Silver, Gold, and Platinum tiers. Coin rewards are automatic and paid once.
+- **Challenges** shows three daily and five weekly server rotations. Daily
+  goals reset at **00:00 UTC** and weekly goals at **Monday 00:00 UTC**.
+  A run counts in the period when the server saves it; run-count goals require
+  at least 15 seconds survived or one kill.
+- **Leaderboards** have weekly and all-time views for distance, survival,
+  total bosses, and kills in one run. Visibility is off by default. Use the
+  checkbox to publish your username and rank, or turn it off at any time.
+  Imported records stay in your personal save and do not enter rankings.
+- **Account XP** starts with accepted Phase 5 runs and stays separate from
+  temporary XP that improves your starter during a run.
+
+Combat results are client-reported and pass server plausibility checks.
+See [the architecture notes and handoff](ARCHITECTURE.md) for data and reward
+rules.
+
 ## Desktop Controls
 
 - Arrow keys or `WASD`: move the ship.
@@ -144,7 +168,7 @@ prior unfinished run, so use one active run per account.
 ### GitHub Actions CI
 
 The [Game and container CI workflow](.github/workflows/game-ci.yml) runs on
-pushes to `main` and `feat/backend-docker-persistence`, on pull requests, and
+pushes to `main`, `feat/backend-docker-persistence`, and `feat/player-engagement`, on pull requests, and
 when dispatched manually from Actions. It uses GitHub-hosted Ubuntu runners.
 
 - **JavaScript and Python regressions** checks the game’s progression logic,

@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+### Phase 5 · Player Engagement
+
+- Added 28 achievements across combat, survival, bosses, evolutions, permanent progression, economy, and collection. Unlocks show progress and award coins once.
+- Added three daily and five weekly deterministic server challenges, UTC countdowns, and automatic coin rewards.
+- Added persistent pilot levels, account XP, career totals, favorite starter, personal records, and recent flights.
+- Added weekly and all-time rankings for distance, longest survival, boss kills, and kills in a run, with pagination, highlighted personal scores, and opt-in username visibility.
+- Preserved guest play and existing personal saves. Ranking and career history use accepted Phase 5 runs. Imported guest records never enter leaderboard aggregates.
+- Added an additive Alembic migration, PostgreSQL reward-concurrency tests, desktop and touch engagement flows, and hosted CI triggers for the engagement branch.
+
 ### Production security hardening
 
 - Added database-backed registration and login limits, with a retry interval and a maintenance command to prune expired auth state.
