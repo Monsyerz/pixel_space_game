@@ -4,7 +4,7 @@
 
 Pixel Space Assault is a responsive pixel-art space shooter that runs directly
 in the browser. Pilot your ship, destroy enemies, collect coins and upgrades,
-and defeat a boss at the end of every level.
+and survive escalating encounters and recurring boss fights.
 
 ## Why This Game Exists
 
@@ -20,16 +20,29 @@ personal whim; the game implementation itself was fully AI-generated.
 
 ## Features
 
-- 5 stages with 5 levels each, for a total of 25 levels.
-- A boss fight at the end of every level.
-- Increasing difficulty and three regular enemy types.
-- HP, score, coins, and persistent high scores.
-- Stackable upgrades: Multi Shot (`M`), Auto Aim (`A`), Rapid Fire (`R`),
-  and Heal (`+`).
-- A shop with Starting Weapons, Skins, and Support Ships.
-- Item states: `LOCKED`, `OWNED`, and `EQUIPPED`.
-- Statistics and shop progress saved with `localStorage`.
-- A responsive Canvas with a fixed internal resolution of 800×600.
+- Endless combat with elite lock-on volleys and boss Overdrive.
+- Six free starting weapons, permanent weapon and pilot upgrades, and temporary
+  upgrades from duplicate pickups and experience.
+- Three support drones. Equip one before launch, or fly without support.
+- Ship skins and engine trails with previews. Both are visual only.
+- Run results and personal records stored with `localStorage`.
+- Responsive Canvas with a fixed internal resolution of 800×600.
+
+## Hangar and progression
+
+Earn coins from kills, bosses, and pickups. In the Hangar, spend those coins on
+upgrades and unlocks. Buying an item unlocks it permanently. Equip it separately
+to activate it. All six weapons are free to equip.
+
+Permanent pilot upgrades improve hull, damage, fire rate, movement, starting
+shield charges, XP gain, and coin rewards. The Hangar shows the next bonus and
+price. Every 20 XP grants a temporary upgrade to the starting weapon. These XP
+upgrades stack with duplicate pickups for that weapon and reset at the end of
+the run. Permanent pilot and weapon upgrades apply to each new run.
+
+The Attack Drone adds short-range damage, the Guardian Drone periodically
+blocks damage, and the Collector Drone pulls in nearby pickups. Existing Scout
+Wing ownership unlocks the Attack Drone.
 
 ## Desktop Controls
 
@@ -37,14 +50,14 @@ personal whim; the game implementation itself was fully AI-generated.
 - Spacebar: fire.
 - Mouse: hold the button over the play area and move the pointer to steer and
   fire at the same time.
-- `Escape`: return to the main menu.
+- `P` or `Escape`: pause or resume the run.
 
 ## Mobile Controls
 
 Hold your finger on the play area and drag it across the screen. The ship
 follows your finger and keeps firing while the screen remains pressed. The game
 uses Pointer Events, so the same input system supports a mouse, touchscreen,
-and stylus.
+and stylus. Use the on-screen pause button to pause a run.
 
 ## Project Structure
 
@@ -54,7 +67,13 @@ pixel-space-assault/
 ├── css/
 │   └── style.css
 ├── js/
-│   └── game.js
+│   ├── config.js
+│   ├── entities.js
+│   ├── game.js
+│   ├── storage.js
+│   └── systems.js
+├── tests/
+├── CHANGELOG.md
 ├── README.md
 └── .gitignore
 ```
@@ -66,7 +85,16 @@ browser.
 
 Progress, statistics, and purchased items are stored locally for the address
 where the game is running. Clearing the site's browser data will remove the
-saved progress.
+saved progress. Keep using the same browser profile and game address to retain
+your previous save. Play in one tab to avoid conflicting writes.
+
+## Testing
+
+Run the save and progression tests with `node --test tests/progression.test.cjs`.
+With Playwright available, run `node --test tests/browser.cjs` for the desktop and
+touch regression. The browser suite defaults to installed Edge. Set
+`PSA_BROWSER=chrome` to use installed Chrome or point `PSA_PLAYWRIGHT` to an
+existing Playwright module. The game itself has no package dependencies.
 
 ## Technology and Privacy
 
@@ -85,10 +113,9 @@ The game can be published from GitHub without a build process:
 
 ## Future Features
 
-- Functional effects for purchased weapons, skins, and support ships.
 - More enemy types and bosses.
 - Sound effects and music using original local assets.
 - A settings screen and customizable controls.
-- Pause support and gamepad controls.
+- Gamepad controls.
 - Improved visual effects, animations, and gameplay balance.
 - Save-data export and import.

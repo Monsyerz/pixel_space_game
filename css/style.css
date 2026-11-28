@@ -218,7 +218,8 @@ button.gold {
   font-size: 13px;
 }
 
-.arsenal-weapon.selected {
+.arsenal-weapon.selected,
+.arsenal-weapon[aria-pressed="true"] {
   border-color: var(--gold);
   color: var(--gold);
 }
@@ -498,4 +499,13 @@ button.gold {
 
 #supportFeedback:empty, #shopFeedback:empty {
   display: none;
+}
+
+#shopFeedback:not(:empty) {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  padding: 8px;
+  background: var(--panel);
+  border: 1px solid var(--gold);
 }

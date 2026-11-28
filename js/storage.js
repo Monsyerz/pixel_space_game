@@ -51,9 +51,6 @@
       );
     }
 
-    if (!ownedItems.includes(normalized.selectedTrail) || !itemMatchesType(normalized.selectedTrail, "trail")) {
-      normalized.selectedTrail = DEFAULT_SAVE.selectedTrail;
-    }
     return normalized;
   }
 
@@ -110,6 +107,9 @@
       normalized.selectedSupport = null;
     }
 
+    if (!ownedItems.includes(normalized.selectedTrail) || !itemMatchesType(normalized.selectedTrail, "trail")) {
+      normalized.selectedTrail = DEFAULT_SAVE.selectedTrail;
+    }
     return normalized;
   }
 
