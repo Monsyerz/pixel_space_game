@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+### Production security hardening
+
+- Added database-backed registration and login limits, with a retry interval and a maintenance command to prune expired auth state.
+- Reject cross-origin browser writes, enforce secure cookies for configured public HTTPS deployments, and apply browser security headers.
+- Bound request headers and bodies at the container’s HTTP server and hide SQL parameters in database errors.
+- Added a production readiness review and public PostgreSQL deployment roadmap.
+
 ### Backend and account persistence
 
 - Added Flask account registration, sign-in, sign-out, and persistent progress through SQLAlchemy and PostgreSQL.

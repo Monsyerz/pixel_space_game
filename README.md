@@ -220,7 +220,9 @@ bound what a summary can claim, but cannot prove that every shot was played.
 Imported data is also client-supplied. These accounts are for personal
 progression. Public competition or valuable currency would need verifiable
 combat and stronger signup and authentication controls. For deployment beyond
-loopback, use HTTPS and set `COOKIE_SECURE=1`.
+loopback, see the [production readiness review and deployment roadmap](DEPLOYMENT.md).
+It covers the HTTPS origin, secure cookies, PostgreSQL backups, proxy trust, and
+public launch checks.
 
 ## Running Locally
 
