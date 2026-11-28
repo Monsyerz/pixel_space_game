@@ -1,0 +1,12 @@
+**
+!requirements.txt
+!alembic.ini
+!index.html
+!backend/
+!backend/**
+!css/
+!css/**
+!js/
+!js/**
+**/__pycache__/
+**/*.pyc
