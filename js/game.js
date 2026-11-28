@@ -165,7 +165,7 @@ function renderAccount() {
   const button = document.getElementById("accountButton");
   button.textContent = account ? account.username : "ACCOUNT";
   button.setAttribute("aria-label", account ? "Account: " + account.username : "Account");
-  accountForm.classList.toggle("hidden", Boolean(account));
+  accountForm.classList.toggle("hidden", Boolean(account) || !accountApi.available);
   document.getElementById("logoutButton").classList.toggle("hidden", !account);
   const guestSave = localValue(PSA.SAVE_KEY);
   document.getElementById("importGuestButton").classList.toggle("hidden", !(account?.canImport && guestSave));
@@ -177,13 +177,15 @@ function renderAccount() {
 function openAccount() {
   accountStatus.textContent = account
     ? "Signed in as " + account.username + ". Guest saves stay on this device."
-    : "Sign in to save progress to your account.";
+    : accountApi.available
+      ? "Sign in to save progress to your account."
+      : "You’re playing as a guest. Export your save to move it to an account.";
   renderAccount();
   setGameState(GAME_STATE.ACCOUNT);
 }
 
 async function restoreAccount() {
-  if (!["http:", "https:"].includes(window.location.protocol)) return;
+  if (!accountApi.available) return;
   accountBusy = true;
   try {
     const { profile } = await accountApi.request("session");

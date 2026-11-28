@@ -8,8 +8,10 @@
     }
   }
 
+  const available = global.document.querySelector('meta[name="psa-account-server"]')?.content === "enabled";
+
   async function request(path, data) {
-    if (!["http:", "https:"].includes(global.location.protocol)) {
+    if (!available) {
       throw new AccountError("Accounts are available when the game is served by Flask.");
     }
     let response;
@@ -31,5 +33,5 @@
     return result;
   }
 
-  global.PSA.accountApi = Object.freeze({ request });
+  global.PSA.accountApi = Object.freeze({ available, request });
 })(window);

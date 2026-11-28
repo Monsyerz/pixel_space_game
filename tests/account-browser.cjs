@@ -59,6 +59,7 @@ test("account UI migrates guest progress, purchases online, syncs a retryable ru
     await page.locator("#startButton").click();
     await page.locator("#confirmStartButton").click();
     await page.locator("#hud").waitFor();
+    await page.waitForFunction(() => runMetrics.survivalTime >= 1.1);
     await page.evaluate(() => cancelAnimationFrame(animationId));
     assert.equal(await page.evaluate(() => player.maxHp), 6);
     assert.equal(await page.evaluate(() => runSupport.item.id), "support-scout-wing");

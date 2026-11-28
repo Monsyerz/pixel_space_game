@@ -108,7 +108,11 @@ def create_app(database_url=None):
 
     @app.get("/")
     def index():
-        return send_from_directory(ROOT, "index.html")
+        return ROOT.joinpath("index.html").read_text(encoding="utf-8").replace(
+            '<meta name="psa-account-server" content="disabled">',
+            '<meta name="psa-account-server" content="enabled">',
+            1,
+        )
 
     @app.get("/css/<path:name>")
     @app.get("/js/<path:name>")

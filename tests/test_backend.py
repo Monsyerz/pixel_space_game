@@ -136,6 +136,9 @@ class BackendTest(unittest.TestCase):
             run = self.post("runs").json["runId"]
         totals = {"survival": 90, "kills": 8, "elites": 1, "bosses": 1, "pickups": 3,
                   "score": 3200, "damage": 70, "weapons": 2, "coins": 99999, "discoveries": ["laser"]}
+        with patch("backend.app.time.time", return_value=1000):
+            self.assertEqual(self.post(f"runs/{run}/finish", {**totals, "survival": 0, "bosses": 0,
+                                                             "kills": 1, "elites": 0}).status_code, 400)
         with patch("backend.app.time.time", return_value=1090):
             self.assertEqual(self.post(f"runs/{run}/finish", {**totals, "kills": 900}).status_code, 400)
             claim = self.post(f"runs/{run}/finish", totals)

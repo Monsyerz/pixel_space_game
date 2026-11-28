@@ -117,8 +117,8 @@ def hangar_action(current, action):
 
 def run_results(progress, data, elapsed, coin_bonus):
     limits = {
-        "survival": min(7200, elapsed + 2), "kills": (elapsed + 2) * 5, "bosses": elapsed // 55 + 1,
-        "elites": (elapsed + 2) * 2, "pickups": (elapsed + 2) * 5,
+        "survival": min(7200, elapsed + 2), "kills": elapsed * 5, "bosses": elapsed // 55 + 1,
+        "elites": elapsed * 2, "pickups": elapsed * 3,
         "score": 20_000_000, "damage": 10_000_000, "weapons": len(WEAPONS) - 1,
     }
     stats = {}
