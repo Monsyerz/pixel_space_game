@@ -932,7 +932,7 @@ function damageArea(x, y, radius, damage, excludedTarget = null) {
   }
 }
 
-function launchFragments(bullet) {
+function launchFragments(bullet, impactTarget) {
   const stats = bullet.evolution.stats;
   const fragment = {
     damage: bullet.damage * stats.fragmentDamageScale,
@@ -944,7 +944,7 @@ function launchFragments(bullet) {
   };
   if (bullets.length + stats.fragments > EVOLUTION_BALANCE.maximumPlayerBullets) return;
   const blastTargets = validTargets().filter(target =>
-    Math.hypot(target.x - bullet.x, target.y - bullet.y) <= bullet.blastRadius
+    target === impactTarget || Math.hypot(target.x - bullet.x, target.y - bullet.y) <= bullet.blastRadius
   );
   for (let i = 0; i < stats.fragments; i++) {
     const angle = (i / (stats.fragments - 1) - 0.5) * stats.fragmentSpread;
@@ -975,8 +975,9 @@ function resolveProjectileImpact(bullet, target) {
   if (bullet.projectileType === "rocket") {
     addBlastEffect(bullet.x, bullet.y, bullet.blastRadius, bullet.evolution?.color ?? "#ff9a5b");
     explode(bullet.x, bullet.y, 26, bullet.evolution?.color);
-    if (stats?.fragments) launchFragments(bullet);
-    damageArea(bullet.x, bullet.y, bullet.blastRadius, bullet.damage);
+    if (stats?.fragments) launchFragments(bullet, target);
+    damageImmediateTarget(target, bullet.damage);
+    damageArea(bullet.x, bullet.y, bullet.blastRadius, bullet.damage, target);
     return true;
   }
 
@@ -1662,17 +1663,22 @@ function drawParticles() {
 }
 
 function drawMessage() {
-  const notice = evolutionNotice?.life > 0 ? evolutionNotice : null;
-  if (!notice && messageTimer <= 0) return;
+  if (messageTimer > 0) drawBanner(message, 260, "#59ecff");
+  if (evolutionNotice?.life > 0) {
+    drawBanner(`EVOLVED: ${evolutionNotice.name.toUpperCase()}`, messageTimer > 0 ? 174 : 260, evolutionNotice.color);
+  }
+}
+
+function drawBanner(text, y, color) {
   ctx.fillStyle = "rgba(0, 0, 0, 0.72)";
-  ctx.fillRect(170, 260, 460, 72);
-  ctx.strokeStyle = notice?.color ?? "#59ecff";
-  ctx.strokeRect(170.5, 260.5, 459, 71);
+  ctx.fillRect(170, y, 460, 72);
+  ctx.strokeStyle = color;
+  ctx.strokeRect(170.5, y + 0.5, 459, 71);
   ctx.fillStyle = "#ffffff";
   ctx.font = "bold 30px Courier New";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.fillText(notice ? `EVOLVED: ${notice.name.toUpperCase()}` : message, W / 2, 296, 435);
+  ctx.fillText(text, W / 2, y + 36, 435);
 }
 
 function draw() {

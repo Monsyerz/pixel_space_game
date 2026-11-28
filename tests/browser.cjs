@@ -157,10 +157,9 @@ test("weapon evolution impacts, discovery, and extended starter simulations", as
     page.on("pageerror", error => errors.push(error.message));
     page.on("console", message => { if (message.type() === "error") errors.push(message.text()); });
     await page.addInitScript(() => {
-      let seed;
-      const nativeRandom = Math.random;
+      let seed = 1337;
       window.setSimulationSeed = value => { seed = value; };
-      Math.random = () => seed === undefined ? nativeRandom() : (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+      Math.random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
     });
     await page.goto(url);
     await page.evaluate(() => cancelAnimationFrame(animationId));
@@ -231,6 +230,15 @@ test("weapon evolution impacts, discovery, and extended starter simulations", as
         resolvePlayerBulletHits();
       }
       check(near(shrapnelTarget.hp, 100 - rocket.damage * 0.4), "Fresh target hit by shrapnel");
+      const largeTarget = enemy(400, 200);
+      largeTarget.w = 150;
+      largeTarget.h = 50;
+      const edgeRocket = entities.createPlayerProjectile(player, rocket);
+      Object.assign(edgeRocket, { x: 475, y: 220 });
+      bullets = [edgeRocket];
+      resolvePlayerBulletHits();
+      check(near(largeTarget.hp, 100 - rocket.damage) && bullets.every(fragment => fragment.hitTargets.includes(largeTarget)),
+        "Edge contacts deal rocket damage once and cannot be hit by their own shrapnel");
 
       const rail = evolve("railgun");
       const first = enemy(400, 200);
@@ -288,10 +296,47 @@ test("weapon evolution impacts, discovery, and extended starter simulations", as
       for (let i = 0; i < milestone; i++) damageImmediateTarget(enemy(400, 200, 1), 1);
       check(drops.some(drop => drop.weaponId === WEAPON_EVOLUTIONS[runStarter].partner), "Guaranteed compatible drop");
 
+      const balance = [];
+      for (const recipe of Object.values(WEAPON_EVOLUTIONS)) {
+        const profile = { id: recipe.id, boss: {}, crowd: {} };
+        for (const evolved of [false, true]) {
+          for (const scenario of ["boss", "crowd"]) {
+            startRun();
+            const weapon = PSA.createWeaponRuntime(recipe.id, save.weaponUpgrades, EVOLUTION_BALANCE.weaponLevel, {}, evolved);
+            player.x = 400;
+            player.y = 325;
+            if (scenario === "boss") spawnBoss();
+            else for (const [index, x] of [368, 400, 432, 390, 410].entries()) enemy(x, 130 + index * 20, 12);
+
+            let cooldown = 0;
+            for (let frame = 0; frame < 360; frame++) {
+              cooldown -= 1 / 60;
+              if (cooldown <= 0) {
+                const fired = weapon.kind === "lightning" ? fireLightningWeapon(weapon) : fireProjectileWeapon(weapon);
+                if (fired) cooldown += weapon.fireCooldown;
+                else cooldown = 0;
+              }
+              updatePlayerBullets(1 / 60);
+              resolvePlayerBulletHits();
+              updatePlasmaPulses(1 / 60);
+              if (boss) {
+                updateBoss(1 / 60);
+                const lead = weapon.kind === "projectile" ? (player.y - 18 - boss.y) / weapon.projectileSpeed : 0;
+                player.x = Math.max(90, Math.min(710, boss.x + boss.dir * boss.speed * lead));
+              }
+            }
+            profile[scenario][evolved ? "evolved" : "base"] = Number(runStats.damage.toFixed(1));
+          }
+        }
+        check(profile.boss.evolved >= profile.boss.base, "Evolution maintains boss damage at test range");
+        check(profile.crowd.evolved >= profile.crowd.base, "Evolution maintains crowd damage at test range");
+        balance.push(profile);
+      }
       const simulations = [];
       Math.random = random;
       for (const [index, id] of Object.keys(WEAPON_DEFINITIONS).entries()) {
         window.setSimulationSeed(1337);
+        initStars();
         save.selectedWeapon = id;
         save.selectedSupport = [null, "support-scout-wing", "support-guardian", "support-collector"][index % 4];
         startRun();
@@ -322,7 +367,8 @@ test("weapon evolution impacts, discovery, and extended starter simulations", as
         simulations.push({ id, secondAt, evolvedAt, kills: runStats.kills, bosses: runStats.bosses,
           damage: Math.round(runStats.damage), peak, milliseconds: Math.round(performance.now() - started) });
       }
-      check(simulations.every(run => run.bosses >= 1), "All scripted starters defeat a regularly scheduled boss");
+      check(simulations.every(run => run.bosses >= 1 && run.evolvedAt !== null && run.secondAt !== null),
+        "Starter pacing regression: " + JSON.stringify(simulations));
       startRun();
       for (const recipe of Object.values(WEAPON_EVOLUTIONS)) {
         for (let level = 0; level < 22; level++) applyDrop("weapon", recipe.id);
@@ -338,10 +384,11 @@ test("weapon evolution impacts, discovery, and extended starter simulations", as
       for (let i = 0; i <= limits.maximumEffects; i++) addBlastEffect(400, 200, 10, "#ffffff");
       check(blastEffects.length === limits.maximumEffects, "Effect cap enforced at saturation");
       draw();
-      return simulations;
+      return { simulations, balance };
     });
-    assert.equal(checks.length, 6);
-    console.log("180-second synthetic starter runs (scripted steering and invulnerability):", JSON.stringify(checks));
+    assert.equal(checks.simulations.length, 6);
+    console.log("180-second synthetic starter runs (scripted steering and invulnerability):", JSON.stringify(checks.simulations));
+    console.log("Six-second single-weapon damage at +3, base and evolved:", JSON.stringify(checks.balance));
     await page.reload();
     assert.equal(await page.evaluate(() => save.discoveredEvolutions.length), 6);
     await page.locator("#shopButton").click();
