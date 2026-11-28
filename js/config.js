@@ -27,15 +27,24 @@
     // Temporary UI states retained so Phase 1 does not remove existing screens.
     SHOP: "SHOP",
     STATS: "STATS",
-    NOTICE: "NOTICE",
     VICTORY: "VICTORY",
     QUIT: "QUIT"
   });
 
   PSA.SAVE_KEY = "pixelSpaceAssaultSaveV2";
-  PSA.SAVE_VERSION = 3;
+  PSA.SAVE_VERSION = 4;
 
   PSA.WEAPON_UPGRADE_COSTS = Object.freeze([100, 250, 500, 1000]);
+  PSA.PILOT_UPGRADES = Object.freeze([
+    { id: "health", label: "Hull", step: 1, unit: " HP", costs: [35, 85, 170] },
+    { id: "damage", label: "Damage", step: 8, unit: "%", costs: [45, 100, 200, 350] },
+    { id: "attackSpeed", label: "Attack speed", step: 6, unit: "%", costs: [45, 100, 200, 350] },
+    { id: "movement", label: "Movement speed", step: 5, unit: "%", costs: [25, 65, 130, 240] },
+    { id: "shield", label: "Starting shield", step: 1, unit: " charges", costs: [70, 180] },
+    { id: "experience", label: "Experience gain", step: 10, unit: "%", costs: [30, 75, 150, 280] },
+    { id: "coins", label: "Coin rewards", step: 10, unit: "%", costs: [35, 85, 170, 300] }
+  ].map(upgrade => Object.freeze({ ...upgrade, costs: Object.freeze(upgrade.costs) })));
+  PSA.XP_PER_STARTER_LEVEL = 20;
   PSA.MAX_RUN_WEAPONS = 6;
   PSA.WEAPON_DROP_CHANCE = 0.03;
 
@@ -337,6 +346,7 @@
     ownedItems: Object.freeze(["weapon-pulse-blaster", "skin-blue-steel"]),
     selectedWeapon: "laser",
     weaponUpgrades: PSA.DEFAULT_WEAPON_UPGRADES,
+    pilotUpgrades: Object.freeze(Object.fromEntries(PSA.PILOT_UPGRADES.map(upgrade => [upgrade.id, 0]))),
     selectedSkin: "skin-blue-steel",
     selectedSupport: null
   });

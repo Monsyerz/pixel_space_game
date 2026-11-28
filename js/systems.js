@@ -44,7 +44,7 @@
     return stat.values[safeLevel - 1];
   };
 
-  PSA.createWeaponRuntime = function createWeaponRuntime(weaponId, weaponUpgrades, temporaryLevel = 0) {
+  PSA.createWeaponRuntime = function createWeaponRuntime(weaponId, weaponUpgrades, temporaryLevel = 0, pilotBonuses = {}) {
     const definition = WEAPON_DEFINITIONS[weaponId] || WEAPON_DEFINITIONS.laser;
     const savedLevels = weaponUpgrades?.[definition.id] || {};
     const upgradeLevels = {};
@@ -72,6 +72,14 @@
       );
     }
 
+    const damageMultiplier = 1 + (pilotBonuses.damage ?? 0) / 100;
+    runtime.damage *= damageMultiplier;
+    if (Number.isFinite(runtime.splashDamage)) runtime.splashDamage *= damageMultiplier;
+    runtime.fireCooldown = Math.max(
+      TEMPORARY_WEAPON_SCALING.minimumFireCooldown,
+      runtime.fireCooldown / (1 + (pilotBonuses.attackSpeed ?? 0) / 100)
+    );
+
     // Derive the run-only bonus from the counter; never accumulate it on saved stats.
     if (runtime.id === "laser" && runLevel >= LASER_MILESTONE.temporaryLevel) {
       runtime.penetration += LASER_MILESTONE.penetrationBonus;
@@ -86,7 +94,7 @@
     return Object.freeze(runtime);
   };
 
-  PSA.createRunWeaponInventory = function createRunWeaponInventory() {
+  PSA.createRunWeaponInventory = function createRunWeaponInventory(getPilotBonuses = () => ({})) {
     let weapons = Object.freeze([]);
 
     function has(weaponId) {
@@ -101,7 +109,7 @@
 
       // Keep the saved stat snapshot separate from this run's mutable firing timer.
       const entry = {
-        weapon: PSA.createWeaponRuntime(weaponId, weaponUpgrades),
+        weapon: PSA.createWeaponRuntime(weaponId, weaponUpgrades, 0, getPilotBonuses()),
         fireCooldown: 0,
         temporaryLevel: 0
       };
@@ -117,7 +125,8 @@
         existing.weapon = PSA.createWeaponRuntime(
           weaponId,
           { [weaponId]: existing.weapon.upgradeLevels },
-          existing.temporaryLevel
+          existing.temporaryLevel,
+          getPilotBonuses()
         );
         return existing;
       }

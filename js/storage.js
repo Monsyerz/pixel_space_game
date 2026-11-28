@@ -5,6 +5,7 @@
   const {
     DEFAULT_SAVE,
     LEGACY_WEAPON_IDS,
+    PILOT_UPGRADES,
     SAVE_KEY,
     SAVE_VERSION,
     SHOP_ITEMS,
@@ -86,6 +87,9 @@
       ownedItems,
       selectedWeapon: normalizeWeaponId(parsed.selectedWeapon),
       weaponUpgrades: normalizeWeaponUpgrades(parsed.weaponUpgrades),
+      pilotUpgrades: Object.fromEntries(PILOT_UPGRADES.map(({ id, costs }) => [
+        id, Math.min(costs.length, safeInteger(parsed.pilotUpgrades?.[id], 0))
+      ])),
       selectedSkin: parsed.selectedSkin,
       selectedSupport: parsed.selectedSupport
     };
@@ -129,6 +133,15 @@
         candidate[{ skin: "selectedSkin", support: "selectedSupport", trail: "selectedTrail" }[item.type]] = item.id;
         message = `${item.name} equipped.`;
       }
+    } else if (action.kind === "pilot") {
+      const upgrade = PILOT_UPGRADES.find(upgrade => upgrade.id === action.id);
+      if (!upgrade) return fail("Unknown pilot upgrade.");
+      const level = candidate.pilotUpgrades[upgrade.id];
+      if (level !== action.level) return fail("This upgrade has already changed.");
+      cost = upgrade.costs[level];
+      if (cost === undefined) return fail("Maximum level reached.");
+      candidate.pilotUpgrades[upgrade.id]++;
+      message = `${upgrade.label} upgraded to level ${level + 1}.`;
     } else if (action.kind === "weapon") {
       if (!Object.hasOwn(WEAPON_DEFINITIONS, action.id)) return fail("Unknown weapon.");
       const weapon = WEAPON_DEFINITIONS[action.id];

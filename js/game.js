@@ -19,6 +19,8 @@ const {
   formatRunTime,
   GAME_STATE,
   MAX_RUN_WEAPONS,
+  PILOT_UPGRADES,
+  XP_PER_STARTER_LEVEL,
   SHOP_ITEMS,
   entities,
   gameState,
@@ -50,7 +52,11 @@ let lightningEffects = [];
 let blastEffects = [];
 let boss = null;
 let player = null;
-const runWeaponInventory = createRunWeaponInventory();
+let runBonuses = {};
+let runStarter;
+let experience = 0;
+let coinRemainder = 0;
+const runWeaponInventory = createRunWeaponInventory(() => runBonuses);
 let arsenalWeaponId = save.selectedWeapon;
 let runCoins = 0;
 let message = "";
@@ -250,8 +256,40 @@ function renderArsenal() {
   shopContent.append(selector, detail);
 }
 
+function renderPilotUpgrades() {
+  const heading = document.createElement("h3");
+  heading.textContent = "PERMANENT PILOT UPGRADES";
+  const list = document.createElement("div");
+  list.className = "arsenal-stats";
+  for (const upgrade of PILOT_UPGRADES) {
+    const { id, label, step, unit, costs } = upgrade;
+    const level = save.pilotUpgrades[id];
+    const row = document.createElement("div");
+    row.className = "arsenal-stat";
+    const info = document.createElement("div");
+    const title = document.createElement("strong");
+    title.textContent = `${label} • LV ${level}/${costs.length}`;
+    const values = document.createElement("small");
+    values.textContent = `+${level * step}${unit}`
+      + (level < costs.length ? ` → +${(level + 1) * step}${unit}` : "");
+    info.append(title, values);
+    const button = document.createElement("button");
+    button.type = "button";
+    button.disabled = level === costs.length;
+    button.textContent = button.disabled ? "MAX LEVEL" : `UPGRADE — ${costs[level]} COINS`;
+    button.setAttribute("aria-label", `${label}: ${button.textContent}`);
+    button.addEventListener("click", () => {
+      if (completeHangarAction({ kind: "pilot", id, level })) renderShop();
+    });
+    row.append(info, button);
+    list.append(row);
+  }
+  shopContent.append(heading, list);
+}
+
 function renderShop() {
   shopContent.replaceChildren();
+  renderPilotUpgrades();
   renderArsenal();
   const categories = ["Skins", "Support Ships"];
 
@@ -340,9 +378,19 @@ function startRun() {
   difficultyManager.reset();
   encounterManager.reset();
   runWeaponInventory.reset();
-  runWeaponInventory.add(save.selectedWeapon, save.weaponUpgrades);
+  runBonuses = Object.fromEntries(PILOT_UPGRADES.map(({ id, step }) => [
+    id, save.pilotUpgrades[id] * step
+  ]));
+  runStarter = save.selectedWeapon;
+  experience = 0;
+  coinRemainder = 0;
+  runWeaponInventory.add(runStarter, save.weaponUpgrades);
   runCoins = 0;
   player = entities.createPlayer(W, H);
+  player.maxHp += runBonuses.health;
+  player.hp = player.maxHp;
+  player.speed *= 1 + runBonuses.movement / 100;
+  player.shield = runBonuses.shield;
   pointer.active = false;
   pointer.x = player.x;
   pointer.y = player.y;
@@ -365,11 +413,26 @@ function resetRunObjects() {
   boss = null;
 }
 
-function addCoins(amount) {
+function addCoins(base) {
+  const scaled = base * (100 + runBonuses.coins) + coinRemainder;
+  const amount = Math.min(Math.floor(scaled / 100), Number.MAX_SAFE_INTEGER - save.coins);
+  coinRemainder = scaled % 100;
   save.coins += amount;
-  save.totalCoinsEarned += amount;
+  save.totalCoinsEarned = Math.min(Number.MAX_SAFE_INTEGER, save.totalCoinsEarned + amount);
   runCoins += amount;
   persistSave();
+  return amount;
+}
+
+function gainExperience(base) {
+  experience += base * (100 + runBonuses.experience);
+  const threshold = XP_PER_STARTER_LEVEL * 100;
+  while (experience >= threshold) {
+    experience -= threshold;
+    const entry = runWeaponInventory.collect(runStarter, save.weaponUpgrades);
+    message = `PILOT LEVEL UP • ${entry.weapon.shortName} +${entry.temporaryLevel}`;
+    messageTimer = 1.8;
+  }
 }
 
 function fireProjectileWeapon(weapon) {
@@ -632,8 +695,7 @@ function applyDrop(type, weaponId = null) {
   }
 
   if (type === "coin") {
-    addCoins(5);
-    message = "+5 COINS";
+    message = `+${addCoins(5)} COINS`;
     messageTimer = 0.8;
     return;
   }
@@ -700,7 +762,9 @@ function resolveProjectileImpact(bullet, target) {
 
 function damagePlayer(amount = 1) {
   if (player.invincible > 0 || !gameState.is(GAME_STATE.PLAYING)) return;
-  player.hp -= amount;
+  const absorbed = Math.min(player.shield, amount);
+  player.shield -= absorbed;
+  player.hp -= amount - absorbed;
   player.invincible = 1.1;
   explode(player.x, player.y, 18);
   if (player.hp <= 0) endRun();
@@ -715,6 +779,7 @@ function killEnemy(index) {
   save.totalKills++;
   difficultyManager.addScore(enemy.scoreValue);
   addCoins(1);
+  gainExperience(1);
 }
 
 function defeatBoss() {
@@ -723,10 +788,11 @@ function defeatBoss() {
   save.bossesDefeated++;
   save.totalKills++;
   difficultyManager.addScore(2500);
-  addCoins(10);
+  const reward = addCoins(10);
+  gainExperience(5);
   save.highScore = Math.max(save.highScore, runMetrics.score);
   persistSave();
-  message = "BOSS DEFEATED +10";
+  message = `BOSS DEFEATED +${reward}`;
   messageTimer = 2;
 }
 
@@ -767,7 +833,7 @@ function updatePlayer(dt) {
   if (keys.has("ArrowDown") || keys.has("s")) dy++;
 
   if (pointer.active) {
-    const follow = Math.min(1, dt * 12);
+    const follow = Math.min(1, dt * 12 * (1 + runBonuses.movement / 100));
     player.x += (pointer.x - player.x) * follow;
     player.y += (pointer.y - player.y) * follow;
   } else if (dx || dy) {
@@ -1264,7 +1330,7 @@ function draw() {
 function updateHud() {
   if (!player) return;
   document.getElementById("distanceText").textContent = `DISTANCE ${formatRunDistance(runMetrics.distance)}`;
-  document.getElementById("hpText").textContent = `HP ${Math.max(0, player.hp)}/${player.maxHp}`;
+  document.getElementById("hpText").textContent = `HP ${Math.max(0, player.hp)}/${player.maxHp}${player.shield ? ` • SHIELD ${player.shield}` : ""}`;
   document.getElementById("scoreText").textContent = `SCORE ${runMetrics.score.toLocaleString("en-US")}`;
   document.getElementById("multiplierText").textContent = `MULTIPLIER x${runMetrics.multiplier}`;
   const weaponNames = runWeaponInventory.getWeapons().map(entry => (
