@@ -288,39 +288,28 @@
   ]);
 
   PSA.SHOP_ITEMS = Object.freeze([
-    {
-      id: "skin-blue-steel",
-      category: "Skins",
-      type: "skin",
-      name: "Blue Steel",
-      description: "Klasyczne cyjanowo-niebieskie poszycie statku.",
-      price: 750
-    },
-    {
-      id: "skin-crimson",
-      category: "Skins",
-      type: "skin",
-      name: "Crimson",
-      description: "Czerwony wariant kolorystyczny dla odważnych pilotów.",
-      price: 1500
-    },
-    {
-      id: "skin-neon-ghost",
-      category: "Skins",
-      type: "skin",
-      name: "Neon Ghost",
-      description: "Jasne neonowe poszycie inspirowane głębokim kosmosem.",
-      price: 2500
-    },
-    {
-      id: "support-scout-wing",
-      category: "Support Ships",
-      type: "support",
-      name: "Scout Wing",
-      description: "Miniaturowy statek wsparcia; jego działanie pojawi się później.",
-      price: 5000
-    }
-  ]);
+    { id: "skin-blue-steel", category: "Skins", type: "skin", name: "Blue Steel",
+      description: "Cyan hull with blue trim.", price: 0, color: "#59ecff", accent: "#2876b8" },
+    { id: "skin-crimson", category: "Skins", type: "skin", name: "Crimson",
+      description: "Scarlet hull with deep red trim.", price: 80, color: "#ff626f", accent: "#a82142" },
+    { id: "skin-neon-ghost", category: "Skins", type: "skin", name: "Neon Ghost",
+      description: "Violet hull with electric green trim.", price: 120, color: "#c695ff", accent: "#64eaa3" },
+    { id: "trail-standard", category: "Engine Trails", type: "trail", name: "Fusion",
+      description: "Standard amber exhaust.", price: 0, color: "#ff9d3d" },
+    { id: "trail-ion", category: "Engine Trails", type: "trail", name: "Ion",
+      description: "Twin blue exhaust plumes.", price: 65, color: "#5cf3ff" },
+    { id: "trail-ember", category: "Engine Trails", type: "trail", name: "Ember",
+      description: "Twin crimson exhaust plumes.", price: 95, color: "#ff497c" },
+    { id: "support-scout-wing", category: "Support Ships", type: "support", name: "Attack Drone",
+      description: "Deals 1.25 damage to the nearest target within 205 px every 0.85 s. Single target only.",
+      price: 100, color: "#ffbd69", range: 205, interval: 0.85, damage: 1.25 },
+    { id: "support-guardian", category: "Support Ships", type: "support", name: "Guardian Drone",
+      description: "Every 12 s, blocks 1 damage from the next hit within 4 s. Shields never stack.",
+      price: 135, color: "#88b8ff", interval: 12, duration: 4 },
+    { id: "support-collector", category: "Support Ships", type: "support", name: "Collector Drone",
+      description: "Pulls pickups from within 115 px and collects within 30 px. No attack or shield.",
+      price: 75, color: "#75efa8", range: 115, collectRange: 30, pullSpeed: 240 }
+  ].map(Object.freeze));
 
   const defaultWeaponUpgrades = {};
   for (const weapon of Object.values(PSA.WEAPON_DEFINITIONS)) {
@@ -343,11 +332,12 @@
     maxMulti: 0,
     maxAim: 0,
     maxRapid: 0,
-    ownedItems: Object.freeze(["weapon-pulse-blaster", "skin-blue-steel"]),
+    ownedItems: Object.freeze(["weapon-pulse-blaster", "skin-blue-steel", "trail-standard"]),
     selectedWeapon: "laser",
     weaponUpgrades: PSA.DEFAULT_WEAPON_UPGRADES,
     pilotUpgrades: Object.freeze(Object.fromEntries(PSA.PILOT_UPGRADES.map(upgrade => [upgrade.id, 0]))),
     selectedSkin: "skin-blue-steel",
+    selectedTrail: "trail-standard",
     selectedSupport: null
   });
 })(window);

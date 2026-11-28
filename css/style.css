@@ -471,3 +471,14 @@ button.gold {
     margin-top: 8px;
   }
 }
+
+.hangar-preview {
+  width: 64px;
+  height: 48px;
+  background: #091326;
+  image-rendering: pixelated;
+}
+
+#shopFeedback:not(:empty), #supportFeedback:not(:empty) {
+  color: #ffdb8a;
+}

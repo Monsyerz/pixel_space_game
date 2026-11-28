@@ -54,6 +54,9 @@ let boss = null;
 let player = null;
 let runBonuses = {};
 let runStarter;
+let runSupport;
+let runSkin;
+let runTrail;
 let experience = 0;
 let coinRemainder = 0;
 const runWeaponInventory = createRunWeaponInventory(() => runBonuses);
@@ -110,6 +113,7 @@ function openMenu() {
 
 function selectedItemIdForType(type) {
   if (type === "skin") return save.selectedSkin;
+  if (type === "trail") return save.selectedTrail;
   return save.selectedSupport;
 }
 
@@ -170,10 +174,37 @@ function renderStartingWeaponSelection() {
     row.textContent = `${stat.label} — Lv.${level}: ${formatWeaponStatValue(stat, level)}`;
     stats.append(row);
   }
+  renderSupportSelection();
   document.getElementById("confirmStartButton").textContent = `START WITH ${weapon.shortName}`;
 }
 
+function renderSupportSelection() {
+  const choices = document.getElementById("startingSupportChoices");
+  const feedback = document.getElementById("supportFeedback");
+  choices.replaceChildren();
+  const owned = SHOP_ITEMS.filter(item => item.type === "support" && save.ownedItems.includes(item.id));
+  for (const item of [{ id: null, name: "None" }, ...owned]) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "arsenal-weapon";
+    button.textContent = item.name;
+    button.setAttribute("aria-pressed", String(item.id === save.selectedSupport));
+    button.addEventListener("click", () => {
+      const result = storage.transact(save, item.id
+        ? { kind: "equip", id: item.id }
+        : { kind: "clearSupport" });
+      feedback.textContent = result.message;
+      if (!result.ok) return;
+      save = result.state;
+      renderSupportSelection();
+      choices.querySelector('[aria-pressed="true"]').focus();
+    });
+    choices.append(button);
+  }
+}
+
 function openStartingWeaponSelection() {
+  document.getElementById("supportFeedback").textContent = "";
   renderStartingWeaponSelection();
   setGameState(GAME_STATE.WEAPON_SELECTION);
   document.querySelector('#startingWeaponChoices [aria-pressed="true"]').focus();
@@ -291,7 +322,7 @@ function renderShop() {
   shopContent.replaceChildren();
   renderPilotUpgrades();
   renderArsenal();
-  const categories = ["Skins", "Support Ships"];
+  const categories = ["Support Ships", "Skins", "Engine Trails"];
 
   for (const category of categories) {
     const heading = document.createElement("h3");
@@ -328,7 +359,20 @@ function renderShop() {
         if (completeHangarAction({ kind: owned ? "equip" : "buy", id: item.id })) renderShop();
       });
 
-      card.append(name, description, price, status, action);
+      const preview = document.createElement("canvas");
+      preview.width = 64;
+      preview.height = 48;
+      preview.className = "hangar-preview";
+      preview.setAttribute("aria-hidden", "true");
+      const context = preview.getContext("2d");
+      if (item.type === "support") {
+        drawDrone(context, item, 32, 24);
+      } else {
+        const skin = item.type === "skin" ? item : SHOP_ITEMS.find(item => item.id === save.selectedSkin);
+        const trail = item.type === "trail" ? item : SHOP_ITEMS.find(item => item.id === save.selectedTrail);
+        drawShip(context, 32, 22, skin, trail, 3);
+      }
+      card.append(name, preview, description, price, status, action);
       grid.append(card);
     }
 
@@ -382,6 +426,10 @@ function startRun() {
     id, save.pilotUpgrades[id] * step
   ]));
   runStarter = save.selectedWeapon;
+  runSkin = SHOP_ITEMS.find(item => item.id === save.selectedSkin);
+  runTrail = SHOP_ITEMS.find(item => item.id === save.selectedTrail);
+  const support = SHOP_ITEMS.find(item => item.id === save.selectedSupport);
+  runSupport = support ? { item: support, cooldown: support.interval ?? 0, protection: 0 } : null;
   experience = 0;
   coinRemainder = 0;
   runWeaponInventory.add(runStarter, save.weaponUpgrades);
@@ -762,6 +810,10 @@ function resolveProjectileImpact(bullet, target) {
 
 function damagePlayer(amount = 1) {
   if (player.invincible > 0 || !gameState.is(GAME_STATE.PLAYING)) return;
+  if (runSupport?.protection > 0) {
+    runSupport.protection = 0;
+    amount--;
+  }
   const absorbed = Math.min(player.shield, amount);
   player.shield -= absorbed;
   player.hp -= amount - absorbed;
@@ -1034,13 +1086,51 @@ function updateDrops(dt) {
     drop.age += dt;
     drop.y += drop.speed * dt;
     drop.x += Math.sin(drop.age * 5) * 28 * dt;
-    if (entities.hit(drop, player)) {
+    let collected = entities.hit(drop, player);
+    if (runSupport?.item.id === "support-collector") {
+      const dx = player.x - drop.x;
+      const dy = player.y - drop.y;
+      const distance = Math.hypot(dx, dy);
+      const { range, collectRange, pullSpeed } = runSupport.item;
+      collected ||= distance <= collectRange;
+      if (!collected && distance <= range) {
+        const travel = Math.min(distance, pullSpeed * dt);
+        drop.x += dx / distance * travel;
+        drop.y += dy / distance * travel;
+      }
+    }
+    if (collected) {
       drop.dead = true;
       applyDrop(drop.type, drop.weaponId);
     }
   }
 
   drops = drops.filter(drop => !drop.dead && drop.y < H + 30);
+}
+
+function updateSupport(dt) {
+  if (!runSupport) return;
+  const { item } = runSupport;
+  if (item.id === "support-collector") return;
+  runSupport.cooldown -= dt;
+  runSupport.protection = Math.max(0, runSupport.protection - dt);
+  if (runSupport.cooldown > 0) return;
+
+  if (item.id === "support-guardian") {
+    runSupport.protection = item.duration;
+  } else {
+    const x = player.x + 35;
+    const y = player.y + 3;
+    const target = nearestTarget(x, y, item.range);
+    if (!target) {
+      runSupport.cooldown = 0.1;
+      return;
+    }
+    lightningEffects.push({ x1: x, y1: y, x2: target.x, y2: target.y,
+      life: 0.12, maxLife: 0.12, color: item.color });
+    damageImmediateTarget(target, item.damage);
+  }
+  runSupport.cooldown = item.interval;
 }
 
 function updateParticles(dt) {
@@ -1073,6 +1163,8 @@ function update(dt) {
   if (!gameState.is(GAME_STATE.PLAYING)) return;
   resolvePlayerBulletHits();
   updateBoss(dt);
+  if (!gameState.is(GAME_STATE.PLAYING)) return;
+  updateSupport(dt);
   updateDrops(dt);
   updateParticles(dt);
   updateHud();
@@ -1091,24 +1183,51 @@ function drawBackground() {
   for (let y = 0; y < H; y += 32) ctx.fillRect(0, y, W, 1);
 }
 
+function drawShip(context, x, y, skin, trail, flame) {
+  context.fillStyle = skin.color;
+  context.fillRect(x - 5, y - 17, 10, 8);
+  context.fillRect(x - 11, y - 9, 22, 14);
+  context.fillRect(x - 18, y - 2, 36, 9);
+  context.fillStyle = "#d6fbff";
+  context.fillRect(x - 3, y - 11, 6, 7);
+  context.fillStyle = skin.accent;
+  context.fillRect(x - 15, y + 7, 8, 6);
+  context.fillRect(x + 7, y + 7, 8, 6);
+  context.fillStyle = trail.color;
+  context.fillRect(x - 11, y + 13, 6, 7 + flame);
+  context.fillRect(x + 5, y + 13, 6, 7 + flame);
+}
+
+function drawDrone(context, item, x, y) {
+  context.fillStyle = item.color;
+  if (item.id === "support-scout-wing") {
+    context.fillRect(x - 3, y - 9, 6, 17);
+    context.fillRect(x - 11, y - 2, 22, 5);
+  } else if (item.id === "support-guardian") {
+    context.fillRect(x - 8, y - 7, 16, 10);
+    context.fillRect(x - 4, y + 3, 8, 5);
+  } else {
+    context.fillRect(x - 9, y - 5, 5, 11);
+    context.fillRect(x + 4, y - 5, 5, 11);
+    context.fillRect(x - 4, y + 2, 8, 6);
+  }
+  context.fillStyle = "#e9fbff";
+  context.fillRect(x - 2, y - 2, 4, 4);
+}
+
 function drawPlayer() {
   if (!player) return;
-  if (player.invincible > 0 && Math.floor(player.invincible * 14) % 2 === 0) return;
-
   const x = Math.round(player.x);
   const y = Math.round(player.y);
-  ctx.fillStyle = "#59ecff";
-  ctx.fillRect(x - 5, y - 17, 10, 8);
-  ctx.fillRect(x - 11, y - 9, 22, 14);
-  ctx.fillRect(x - 18, y - 2, 36, 9);
-  ctx.fillStyle = "#d6fbff";
-  ctx.fillRect(x - 3, y - 11, 6, 7);
-  ctx.fillStyle = "#2876b8";
-  ctx.fillRect(x - 15, y + 7, 8, 6);
-  ctx.fillRect(x + 7, y + 7, 8, 6);
-  ctx.fillStyle = "#ff9d3d";
-  ctx.fillRect(x - 11, y + 13, 6, 7 + Math.floor(Math.random() * 5));
-  ctx.fillRect(x + 5, y + 13, 6, 7 + Math.floor(Math.random() * 5));
+  if (runSupport) drawDrone(ctx, runSupport.item, x + 35, y + 3);
+  if (player.shield || runSupport?.protection > 0) {
+    ctx.strokeStyle = runSupport?.protection > 0 ? "#88b8ff" : "#68ecda";
+    ctx.beginPath();
+    ctx.arc(x, y, 24, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+  if (player.invincible > 0 && Math.floor(player.invincible * 14) % 2 === 0) return;
+  drawShip(ctx, x, y, runSkin, runTrail, Math.floor(runMetrics.survivalTime * 32) % 5);
 }
 
 function drawEnemy(enemy) {

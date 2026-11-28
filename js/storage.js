@@ -50,6 +50,9 @@
       );
     }
 
+    if (!ownedItems.includes(normalized.selectedTrail) || !itemMatchesType(normalized.selectedTrail, "trail")) {
+      normalized.selectedTrail = DEFAULT_SAVE.selectedTrail;
+    }
     return normalized;
   }
 
@@ -91,6 +94,7 @@
         id, Math.min(costs.length, safeInteger(parsed.pilotUpgrades?.[id], 0))
       ])),
       selectedSkin: parsed.selectedSkin,
+      selectedTrail: parsed.selectedTrail,
       selectedSupport: parsed.selectedSupport
     };
 
@@ -133,6 +137,9 @@
         candidate[{ skin: "selectedSkin", support: "selectedSupport", trail: "selectedTrail" }[item.type]] = item.id;
         message = `${item.name} equipped.`;
       }
+    } else if (action.kind === "clearSupport") {
+      candidate.selectedSupport = null;
+      message = "Support drone unequipped.";
     } else if (action.kind === "pilot") {
       const upgrade = PILOT_UPGRADES.find(upgrade => upgrade.id === action.id);
       if (!upgrade) return fail("Unknown pilot upgrade.");
