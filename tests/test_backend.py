@@ -12,7 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from backend.app import COOKIE, create_app
-from backend.db import Player
+from backend.db import Player, database_url
 
 HEADER = {"X-PSA-Request": "1"}
 PASSWORD = "test-only-passphrase"
@@ -23,7 +23,13 @@ class BackendTest(unittest.TestCase):
     def setUpClass(cls):
         cls.directory = tempfile.TemporaryDirectory()
         cls.addClassCleanup(cls.directory.cleanup)
-        cls.url = os.getenv("PSA_TEST_DATABASE_URL", "sqlite:///" + str(Path(cls.directory.name) / "qa.sqlite3"))
+        cls.url = os.getenv("PSA_TEST_DATABASE_URL")
+        if not cls.url and os.getenv("PSA_TEST_USE_POSTGRES") == "1":
+            configured = database_url()
+            cls.url = configured if isinstance(configured, str) else configured.render_as_string(hide_password=False)
+            if not cls.url.startswith("postgresql"):
+                raise RuntimeError("PSA_TEST_USE_POSTGRES requires a PostgreSQL configuration.")
+        cls.url = cls.url or "sqlite:///" + str(Path(cls.directory.name) / "qa.sqlite3")
         with patch.dict(os.environ, {"DATABASE_URL": cls.url}):
             command.upgrade(Config("alembic.ini"), "head")
         cls.app = create_app(cls.url)
@@ -113,8 +119,9 @@ class BackendTest(unittest.TestCase):
         finally:
             restarted.extensions["pixel_engine"].dispose()
 
-    @unittest.skipUnless(os.getenv("PSA_TEST_DATABASE_URL", "").startswith("postgresql"), "row locks require PostgreSQL")
     def test_concurrent_purchases_serialize(self):
+        if self.app.extensions["pixel_engine"].dialect.name != "postgresql":
+            self.skipTest("row locks require PostgreSQL")
         self.register()
         profile = self.import_progress(coins=120)
         token = self.client.get_cookie(COOKIE).value

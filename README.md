@@ -141,6 +141,27 @@ the connection drops, use **Account → Retry Run Save**. Claim retries are
 idempotent. Starting an account run in another tab or device replaces the
 prior unfinished run, so use one active run per account.
 
+### GitHub Actions CI
+
+The [Game and container CI workflow](.github/workflows/game-ci.yml) runs on
+pushes to `main` and `feat/backend-docker-persistence`, on pull requests, and
+when dispatched manually from Actions. It uses GitHub-hosted Ubuntu runners.
+
+- **JavaScript and Python regressions** checks the game’s progression logic,
+  economy catalog parity, and Python API behavior with a temporary SQLite file.
+- **Compose, PostgreSQL and Playwright** builds the application image and starts
+  Compose, checks database and web health, validates the applied Alembic head
+  and schema, tests the API on PostgreSQL including concurrent purchases, and
+  runs Chromium desktop and touch tests against the deployment. It restarts the
+  database and web containers and checks a test account, purchase, balance, and
+  run claim afterward.
+
+The container job generates and masks a test-only database password. Each run
+gets its own Compose project and volume and cleans them up on the runner.
+The workflow uses read-only repository access and needs no production secrets.
+In the Actions tab, open the workflow run for the commit SHA and inspect both
+jobs. The container job prints service logs on failure.
+
 ### Windows container integration
 
 If Docker is missing, open PowerShell as administrator and run
