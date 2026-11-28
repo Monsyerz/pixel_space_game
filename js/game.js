@@ -95,6 +95,7 @@ const SCREEN_BY_STATE = Object.freeze({
   [GAME_STATE.EVENT]: null,
   [GAME_STATE.GAME_OVER]: "gameOverScreen",
   [GAME_STATE.SHOP]: "shopScreen",
+  [GAME_STATE.CODEX]: "codexScreen",
   [GAME_STATE.STATS]: "statsScreen",
   [GAME_STATE.VICTORY]: "winScreen",
   [GAME_STATE.QUIT]: "quitScreen"
@@ -173,6 +174,8 @@ function renderStartingWeaponSelection() {
   }
 
   const weapon = WEAPON_DEFINITIONS[save.selectedWeapon];
+  const recipe = WEAPON_EVOLUTIONS[weapon.id];
+  document.getElementById("startingEvolutionText").textContent = `${recipe.name} requires ${recipeRequirements(recipe)}.`;
   document.getElementById("startingWeaponName").textContent = weapon.name.toUpperCase();
   document.getElementById("startingWeaponDescription").textContent = weapon.description;
   const stats = document.getElementById("startingWeaponStats");
@@ -395,6 +398,56 @@ function openShop() {
   renderShop();
   setGameState(GAME_STATE.SHOP);
   updateCoinDisplays();
+}
+
+function recipeRequirements(recipe) {
+  return `${WEAPON_DEFINITIONS[recipe.id].name} +${EVOLUTION_BALANCE.weaponLevel} and ${WEAPON_DEFINITIONS[recipe.partner].name} +${EVOLUTION_BALANCE.partnerLevel}`;
+}
+
+function evolutionStats(recipe) {
+  const stats = recipe.stats;
+  const percent = value => Math.round(value * 100);
+  switch (recipe.id) {
+    case "laser": return `2 bolts, ${percent(stats.damageScale)}% damage each, +${stats.penetrationBonus} pierce per bolt`;
+    case "shotgun": return `+${stats.pelletsBonus} pellets, +${stats.penetrationBonus} pierce, ${percent(stats.damageScale)}% damage per pellet, +${percent(stats.spreadScale - 1)}% spread, +${percent(stats.lifeScale - 1)}% travel time`;
+    case "lightning": return `+${stats.chainBonus} chain targets, ${percent(stats.echoScale)}% damage return hit`;
+    case "rocket": return `${stats.fragments} fragments, ${percent(stats.fragmentDamageScale)}% rocket damage each`;
+    case "railgun": return `+${stats.penetrationBonus} pierce, +${percent(stats.damageScale - 1)}% base damage, +${percent(stats.chargePerHit)}% per prior hit up to +${percent(stats.chargePerHit * stats.maximumChargeHits)}%`;
+    case "plasma": return `${stats.pulseDelay.toFixed(2)} s delay, ${percent(stats.pulseDamageScale)}% direct damage, ${percent(stats.pulseRadiusScale)}% splash radius`;
+  }
+}
+
+function openEvolutionCodex() {
+  const grid = document.getElementById("codexGrid");
+  grid.replaceChildren();
+  for (const recipe of Object.values(WEAPON_EVOLUTIONS)) {
+    const weapon = WEAPON_DEFINITIONS[recipe.id];
+    const discovered = save.discoveredEvolutions.includes(recipe.id);
+    const card = document.createElement("article");
+    card.className = "evolution-card";
+    card.style.setProperty("--evolution-color", recipe.color);
+    const base = document.createElement("p");
+    base.textContent = weapon.name;
+    const baseDescription = document.createElement("p");
+    baseDescription.className = "arsenal-description";
+    baseDescription.textContent = weapon.description;
+    const name = document.createElement("h3");
+    name.textContent = recipe.name;
+    const state = document.createElement("p");
+    state.className = discovered ? "evolution-state discovered" : "evolution-state";
+    state.textContent = discovered ? "DISCOVERED" : "UNDISCOVERED";
+    const requirement = document.createElement("p");
+    requirement.textContent = recipeRequirements(recipe);
+    const description = document.createElement("p");
+    description.className = "arsenal-description";
+    description.textContent = recipe.description;
+    const stats = document.createElement("p");
+    stats.textContent = evolutionStats(recipe);
+    card.append(base, baseDescription, name, state, requirement, description, stats);
+    grid.append(card);
+  }
+  setGameState(GAME_STATE.CODEX);
+  document.getElementById("codexTitle").focus();
 }
 
 function appendStat(label, value) {
@@ -1652,6 +1705,15 @@ function updateHud() {
     ? `WEAPON ${weaponNames[0]}`
     : `WEAPONS ${weaponNames.length}/${MAX_RUN_WEAPONS}`;
   weaponText.title = weaponNames.join(", ");
+  const starter = runWeaponInventory.getWeapons().find(entry => entry.weapon.id === runStarter);
+  const recipe = WEAPON_EVOLUTIONS[runStarter];
+  const partner = runWeaponInventory.getWeapons().find(entry => entry.weapon.id === recipe.partner);
+  const progress = document.getElementById("evolutionProgress");
+  const partnerStatus = partner ? `+${Math.min(partner.temporaryLevel, EVOLUTION_BALANCE.partnerLevel)}/${EVOLUTION_BALANCE.partnerLevel}` : "NEEDED";
+  const label = starter?.weapon.evolution
+    ? recipe.name.toUpperCase()
+    : `EVOLVE +${Math.min(starter?.temporaryLevel ?? 0, EVOLUTION_BALANCE.weaponLevel)}/${EVOLUTION_BALANCE.weaponLevel} • ${WEAPON_DEFINITIONS[recipe.partner].shortName} ${partnerStatus}`;
+  if (progress.textContent !== label) progress.textContent = label;
   document.getElementById("runStatusText").textContent = `TIME ${formatRunTime(runMetrics.survivalTime)} • COINS ${save.coins} • XP ${Math.floor(experience / 100)}/${XP_PER_STARTER_LEVEL}`;
 }
 
@@ -1747,6 +1809,11 @@ document.getElementById("shopButton").addEventListener("click", openShop);
 document.getElementById("statsButton").addEventListener("click", openStats);
 document.getElementById("quitButton").addEventListener("click", () => {
   setGameState(GAME_STATE.QUIT);
+});
+document.getElementById("codexButton").addEventListener("click", openEvolutionCodex);
+document.getElementById("codexBackButton").addEventListener("click", () => {
+  openShop();
+  document.getElementById("codexButton").focus();
 });
 document.getElementById("shopBackButton").addEventListener("click", openMenu);
 document.getElementById("statsBackButton").addEventListener("click", openMenu);

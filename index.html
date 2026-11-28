@@ -20,6 +20,7 @@
       </div>
       <button id="pauseButton" class="secondary" type="button" aria-label="Pause run (P or Escape)">II</button>
       <div id="mobileHint">TRZYMAJ I PRZESUWAJ PALEC — RUCH + STRZAŁ</div>
+      <div id="evolutionProgress"></div>
       <div id="hudBottom">
         <span id="upgradeText">WEAPON LASER</span>
         <span id="runStatusText">TIME 00:00 • COINS 0</span>
@@ -49,6 +50,7 @@
         <div class="arsenal-detail" aria-live="polite">
           <h3 id="startingWeaponName"></h3>
           <p id="startingWeaponDescription" class="arsenal-description"></p>
+          <p id="startingEvolutionText" class="arsenal-description"></p>
           <ul id="startingWeaponStats" class="starting-weapon-stats"></ul>
         </div>
         <h3>SUPPORT DRONE</h3>
@@ -72,7 +74,19 @@
         <p id="shopFeedback" role="status"></p>
         <div id="shopContent"></div>
         <div class="row">
+          <button id="codexButton" type="button">WEAPON EVOLUTION</button>
           <button id="shopBackButton" class="secondary" type="button">BACK</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="codexScreen" class="screen hidden" aria-labelledby="codexTitle">
+      <div class="panel shop-panel">
+        <h2 id="codexTitle" tabindex="-1">WEAPON EVOLUTION</h2>
+        <p class="subtitle">Meet both run-level requirements to evolve automatically. Permanent levels are separate.</p>
+        <div id="codexGrid"></div>
+        <div class="row">
+          <button id="codexBackButton" class="secondary" type="button">BACK TO HANGAR</button>
         </div>
       </div>
     </section>

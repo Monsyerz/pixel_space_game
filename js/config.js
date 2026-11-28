@@ -26,6 +26,7 @@
 
     // Temporary UI states retained so Phase 1 does not remove existing screens.
     SHOP: "SHOP",
+    CODEX: "CODEX",
     STATS: "STATS",
     VICTORY: "VICTORY",
     QUIT: "QUIT"

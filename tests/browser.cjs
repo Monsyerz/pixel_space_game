@@ -121,6 +121,12 @@ test("desktop Hangar, combat, results and emulated touch controls", async () => 
     watch(touch);
     touch.setDefaultTimeout(5000);
     await touch.goto(url);
+    await touch.locator("#shopButton").tap();
+    await touch.locator("#codexButton").tap();
+    assert.equal(await touch.locator("#codexGrid .evolution-card").count(), 6);
+    assert.equal(await touch.locator("#codexGrid .evolution-state").filter({ hasText: "UNDISCOVERED" }).count(), 6);
+    await touch.locator("#codexBackButton").tap();
+    await touch.locator("#shopBackButton").tap();
     await touch.evaluate(() => cancelAnimationFrame(animationId));
     await touch.locator("#startButton").tap();
     await touch.locator("#confirmStartButton").tap();
@@ -150,6 +156,12 @@ test("weapon evolution impacts, discovery, and extended starter simulations", as
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));
     page.on("console", message => { if (message.type() === "error") errors.push(message.text()); });
+    await page.addInitScript(() => {
+      let seed;
+      const nativeRandom = Math.random;
+      window.setSimulationSeed = value => { seed = value; };
+      Math.random = () => seed === undefined ? nativeRandom() : (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+    });
     await page.goto(url);
     await page.evaluate(() => cancelAnimationFrame(animationId));
     await page.locator("#startButton").click();
@@ -277,9 +289,9 @@ test("weapon evolution impacts, discovery, and extended starter simulations", as
       check(drops.some(drop => drop.weaponId === WEAPON_EVOLUTIONS[runStarter].partner), "Guaranteed compatible drop");
 
       const simulations = [];
+      Math.random = random;
       for (const [index, id] of Object.keys(WEAPON_DEFINITIONS).entries()) {
-        let seed = 1337;
-        Math.random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
+        window.setSimulationSeed(1337);
         save.selectedWeapon = id;
         save.selectedSupport = [null, "support-scout-wing", "support-guardian", "support-collector"][index % 4];
         startRun();
@@ -311,13 +323,35 @@ test("weapon evolution impacts, discovery, and extended starter simulations", as
           damage: Math.round(runStats.damage), peak, milliseconds: Math.round(performance.now() - started) });
       }
       check(simulations.every(run => run.bosses >= 1), "All scripted starters defeat a regularly scheduled boss");
-      Math.random = random;
+      startRun();
+      for (const recipe of Object.values(WEAPON_EVOLUTIONS)) {
+        for (let level = 0; level < 22; level++) applyDrop("weapon", recipe.id);
+      }
+      check(runWeaponInventory.getWeapons().every(entry => entry.weapon.evolution), "All evolutions active");
+      const limits = EVOLUTION_BALANCE;
+      const weapon = runWeaponInventory.getWeapons().find(entry => entry.weapon.id === "shotgun").weapon;
+      for (let volley = 0; volley < limits.maximumPlayerBullets; volley++) fireProjectileWeapon(weapon);
+      check(bullets.length <= limits.maximumPlayerBullets
+        && bullets.length > limits.maximumPlayerBullets - weapon.pellets, "Volley cap enforced at saturation");
+      explode(400, 200, limits.maximumParticles + 1);
+      check(particles.length === limits.maximumParticles, "Particle cap enforced at saturation");
+      for (let i = 0; i <= limits.maximumEffects; i++) addBlastEffect(400, 200, 10, "#ffffff");
+      check(blastEffects.length === limits.maximumEffects, "Effect cap enforced at saturation");
+      draw();
       return simulations;
     });
     assert.equal(checks.length, 6);
     console.log("180-second synthetic starter runs (scripted steering and invulnerability):", JSON.stringify(checks));
     await page.reload();
     assert.equal(await page.evaluate(() => save.discoveredEvolutions.length), 6);
+    await page.locator("#shopButton").click();
+    await page.locator("#codexButton").click();
+    const cards = page.locator("#codexGrid .evolution-card");
+    assert.equal(await cards.count(), 6);
+    assert.equal(await page.locator("#codexGrid .evolution-state.discovered").count(), 6);
+    assert.match(await cards.filter({ hasText: "Twin Pulse" }).textContent(), /Laser \+3 and Lightning Strike \+1/);
+    await page.locator("#codexBackButton").click();
+    await page.locator("#shopScreen").waitFor();
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();
