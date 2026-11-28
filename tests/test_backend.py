@@ -205,9 +205,173 @@ class BackendTest(unittest.TestCase):
             claim = self.post(f"runs/{run}/finish", totals)
             self.assertEqual(claim.status_code, 200, claim.json)
             self.assertEqual(claim.json["credited"], 38)
-            self.assertEqual(claim.json["profile"]["progress"]["coins"], 48)
+            awards = claim.json["engagementRewards"]
+            self.assertTrue({"longest-bronze", "evolutions-bronze"} <= {award["id"] for award in awards})
+            self.assertEqual(claim.json["profile"]["progress"]["coins"], 48 + sum(award["coins"] for award in awards))
             self.assertEqual(claim.json["profile"]["progress"]["discoveredEvolutions"], ["laser"])
             self.assertEqual(self.post(f"runs/{run}/finish", totals).json, claim.json)
             active = self.post("runs").json["runId"]
             self.assertNotEqual(self.post("runs").json["runId"], active)
             self.assertEqual(self.post(f"runs/{active}/finish", totals).status_code, 409)
+
+    def engagement_pilot(self, label):
+        client = self.app.test_client()
+        client.environ_base["REMOTE_ADDR"] = "10." + ".".join(str(value) for value in secrets.token_bytes(3))
+        username = label + "_" + secrets.token_hex(5)
+        response = self.post("register", {"username": username, "password": PASSWORD}, client)
+        self.assertEqual(response.status_code, 201, response.json)
+        return client, username
+
+    def engagement_run(self, finished, client=None, **stats):
+        payload = {"survival": 120, "distance": 730, "kills": 40, "bosses": 1, "elites": 1,
+                   "pickups": 0, "score": 5200, "damage": 100, "weapons": 1}
+        payload.update(stats)
+        with patch("backend.app.time.time", return_value=finished - payload["survival"] - 1):
+            run = self.post("runs", client=client)
+        self.assertEqual(run.status_code, 201, run.json)
+        path = f"runs/{run.json['runId']}/finish"
+        with patch("backend.app.time.time", return_value=finished):
+            result = self.post(path, payload, client)
+        self.assertEqual(result.status_code, 200, result.json)
+        return path, payload, result.json
+
+    def test_engagement_profile_achievement_and_challenge_reward_once(self):
+        from backend.engagement_catalog import challenge_rotation, period_bounds
+        self.register()
+        # Use a period with a kill challenge so the result tests automatic credit.
+        now = next(value for value in range(1780000000, 1781000000, 86400)
+                   if any(goal["metric"] == "kills" for goal in challenge_rotation(value, "daily")))
+        rotation = challenge_rotation(now, "daily")
+        self.assertEqual(rotation, challenge_rotation(period_bounds(now, "daily")[0], "daily"))
+        self.assertEqual(len(challenge_rotation(now, "weekly")), 5)
+        daily_kills = next(goal for goal in rotation if goal["metric"] == "kills")
+        path, payload, claim = self.engagement_run(now, evolutions=["laser"])
+        reward_ids = {reward["id"] for reward in claim["engagementRewards"]}
+        self.assertTrue({"kills-bronze", "longest-bronze", "evolutions-bronze", daily_kills["id"]} <= reward_ids)
+        amount = claim["credited"] + sum(reward["coins"] for reward in claim["engagementRewards"])
+        self.assertEqual(claim["profile"]["progress"]["coins"], amount)
+        with patch("backend.app.time.time", return_value=now):
+            self.assertEqual(self.post(path, payload).json, claim)
+            engagement = self.client.get("/api/engagement").json
+        profile = engagement["profile"]
+        self.assertEqual((profile["runs"], profile["playtime"], profile["kills"], profile["bosses"]), (1, 120, 40, 1))
+        self.assertEqual(profile["favoriteWeapon"], "Laser")
+        self.assertEqual(profile["records"]["distance"], 730)
+        self.assertEqual(profile["recentRuns"][0]["distance"], 730)
+        self.assertGreater(profile["xp"], 0)
+        self.assertGreater(profile["completion"], 0)
+        self.assertEqual(len(engagement["achievements"]), 28)
+        self.assertEqual(len(engagement["challenges"]["daily"]), 3)
+        self.assertEqual(len(engagement["challenges"]["weekly"]), 5)
+        achieved = next(card for card in engagement["challenges"]["daily"] if card["id"] == daily_kills["id"])
+        self.assertEqual(achieved["unlockedAt"], now)
+        self.assertEqual(achieved["progress"], 40)
+        with patch("backend.app.time.time", return_value=daily_kills["resetsAt"]):
+            next_day = self.client.get("/api/engagement").json["challenges"]["daily"]
+        self.assertTrue(all(card["unlockedAt"] is None and card["progress"] == 0 for card in next_day))
+        self.assertNotIn(daily_kills["id"], {card["id"] for card in next_day})
+
+    def test_leaderboards_privacy_periods_and_import_exclusion(self):
+        from backend.engagement_catalog import period_bounds
+        me = self.register()
+        rival, name = self.engagement_pilot("rival")
+        guest, _ = self.engagement_pilot("import")
+        self.assertEqual(self.post("import", {"save": {"totalKills": 100000, "bossesDefeated": 900,
+                         "runRecords": {"kills": 100000, "survival": 9000}}}, guest).status_code, 200)
+        for client in (self.client, guest, rival):
+            self.assertEqual(self.post("engagement/privacy", {"visible": True}, client).status_code, 200)
+        now = 1780000000
+        monday = period_bounds(now, "weekly")[0]
+        self.engagement_run(monday - 1, rival, distance=850)
+        path, payload, _ = self.engagement_run(monday + 150)
+        with patch("backend.app.time.time", return_value=monday + 151):
+            weekly = self.client.get("/api/leaderboards?period=weekly&metric=distance").json
+            all_time = self.client.get("/api/leaderboards?period=all-time&metric=distance").json
+            second = self.client.get("/api/leaderboards?period=all-time&metric=distance&page=2").json
+            self.assertEqual(self.post(path, payload, rival).status_code, 404)
+        self.assertEqual(weekly["entries"], [{"rank": 1, "score": 730, "username": me["username"], "isYou": True}])
+        self.assertEqual(all_time["entries"][0]["username"], name)
+        self.assertEqual(all_time["personal"], {"rank": 2, "score": 730})
+        self.assertEqual(all_time["total"], 2)
+        self.assertEqual(second["entries"], [])
+        from backend.engagement import leaderboard
+        with Session(self.app.extensions["pixel_engine"]) as db:
+            player = db.get(Player, me["id"])
+            paged = leaderboard(db, player, "all-time", "distance", 2, monday + 151, size=1)
+        self.assertEqual(paged["entries"], [{"rank": 2, "score": 730, "username": me["username"], "isYou": True}])
+        for metric, score in (("survival", 120), ("kills", 40), ("bosses", 1)):
+            with patch("backend.app.time.time", return_value=monday + 151):
+                ranked = self.client.get(f"/api/leaderboards?period=weekly&metric={metric}").json
+            self.assertEqual(ranked["personal"], {"rank": 1, "score": score})
+        self.assertEqual(self.post("engagement/privacy", {"visible": False}).status_code, 200)
+        private = self.client.get("/api/leaderboards?period=all-time").json
+        self.assertEqual(private["personal"], {"rank": None, "score": 730})
+        self.assertNotIn(me["username"], {entry["username"] for entry in private["entries"]})
+        self.assertEqual(self.app.test_client().get("/api/engagement").status_code, 401)
+        self.assertEqual(self.app.test_client().get("/api/leaderboards").status_code, 401)
+        self.assertEqual(self.post("engagement/privacy", {"visible": 1}).status_code, 400)
+        self.assertEqual(self.client.get("/api/leaderboards?page=0").status_code, 400)
+
+    def test_concurrent_run_replays_credit_engagement_once(self):
+        if self.app.extensions["pixel_engine"].dialect.name != "postgresql":
+            self.skipTest("row locks require PostgreSQL")
+        self.register()
+        token = self.client.get_cookie(COOKIE).value
+        payload = dict(survival=80, distance=485, kills=20, bosses=1, elites=0, pickups=0,
+                       score=4000, damage=60, weapons=1)
+        with patch("backend.app.time.time", return_value=1780000000):
+            run_id = self.post("runs").json["runId"]
+
+        def claim(_):
+            with self.app.test_client() as client:
+                client.set_cookie(COOKIE, token)
+                result = self.post(f"runs/{run_id}/finish", payload, client)
+                return result.status_code, result.json
+
+        with patch("backend.app.time.time", return_value=1780000080), ThreadPoolExecutor(max_workers=2) as pool:
+            first, second = pool.map(claim, [1, 2])
+        self.assertEqual(first[0], 200, first)
+        self.assertEqual(first, second)
+        self.assertEqual(self.client.get("/api/engagement").json["profile"]["runs"], 1)
+        self.assertEqual(first[1]["profile"]["progress"]["coins"],
+                         first[1]["credited"] + sum(award["coins"] for award in first[1]["engagementRewards"]))
+
+    def test_hangar_awards_permanent_progression_once(self):
+        self.register()
+        profile = self.import_progress(coins=1000, pilotUpgrades={"health": 2})
+        upgrade = {"kind": "pilot", "id": "health"}
+        request = {"revision": profile["revision"], "action": upgrade}
+        result = self.post("hangar", request).json
+        self.assertEqual(result["progress"]["coins"], 1000 - 170 + 15)
+        self.assertEqual([award["id"] for award in result["engagementRewards"]], ["upgrades-bronze"])
+        self.assertEqual(self.post("hangar", request).status_code, 409)
+        next_result = self.post("hangar", {"revision": result["revision"],
+                                         "action": {"kind": "pilot", "id": "shield"}}).json
+        self.assertEqual(next_result["engagementRewards"], [])
+        self.assertEqual(next_result["progress"]["coins"], 1000 - 170 + 15 - 70)
+
+    def test_phase_five_migration_preserves_an_existing_account(self):
+        import json
+        from sqlalchemy import create_engine, text
+        from backend.economy import DEFAULTS
+
+        with tempfile.TemporaryDirectory() as work:
+            url = "sqlite:///" + str(Path(work) / "before_phase_five.sqlite3")
+            with patch.dict(os.environ, {"DATABASE_URL": url}):
+                command.upgrade(Config("alembic.ini"), "20261128_auth_limits")
+                engine = create_engine(url)
+                try:
+                    with engine.begin() as db:
+                        db.execute(text("INSERT INTO players "
+                                        "(id, username, password_hash, progress, imported, revision) "
+                                        "VALUES (:id, 'legacy', 'fixture', :progress, 1, 4)"),
+                                   {"id": "7" * 32, "progress": json.dumps({**DEFAULTS, "coins": 329})})
+                    command.upgrade(Config("alembic.ini"), "head")
+                    with Session(engine) as db:
+                        existing = db.get(Player, "7" * 32)
+                        self.assertEqual(existing.progress["coins"], 329)
+                        self.assertEqual(existing.revision, 4)
+                        self.assertTrue(existing.imported)
+                        self.assertFalse(existing.leaderboard_opt_in)
+                finally:
+                    engine.dispose()

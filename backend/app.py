@@ -16,6 +16,9 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 from backend.db import AuthLimit, Login, Player, Run, database_engine
 from backend.economy import DEFAULTS, PILOTS, RuleError, hangar_action, import_legacy, run_results
+from backend.engagement import (
+    LEADERBOARD_METRICS, award_engagement, leaderboard, player_engagement, record_run, recorded_rewards,
+)
 from backend.security import consume_auth_attempt, public_origin
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -239,15 +242,17 @@ def create_app(database_url=None):
         if not isinstance(data.get("action"), dict):
             raise RuleError("Expected a Hangar action.")
         player.progress = hangar_action(player.progress, data["action"])
+        awards = award_engagement(g.db, player, int(time.time()))
         player.revision += 1
         g.db.commit()
-        return profile(player)
+        return {**profile(player), "engagementRewards": awards}
 
     @app.post("/api/runs")
     @authenticated
     def begin_run(player_id):
         player = get_player(player_id, lock=True)
         run = Run(id=uuid4().hex, player_id=player.id, started=int(time.time()),
+                  starter=player.progress["selectedWeapon"],
                   coin_bonus=player.progress["pilotUpgrades"]["coins"] * PILOTS["coins"]["step"])
         player.active_run = run.id
         g.db.add(run)
@@ -262,14 +267,49 @@ def create_app(database_url=None):
         if not run or run.player_id != player_id:
             raise RuleError("Run was not found.", 404)
         if run.credited is not None:
-            return {"credited": run.credited, "profile": profile(player)}
+            return {"credited": run.credited, "profile": profile(player),
+                    "engagementRewards": recorded_rewards(g.db, player.id, run.id)}
         if player.active_run != run.id:
             raise RuleError("This run was replaced by a newer run.", 409)
-        elapsed = min(7200, max(0, int(time.time()) - run.started))
-        player.progress, run.credited = run_results(player.progress, request.get_json(), elapsed, run.coin_bonus)
+        now = int(time.time())
+        elapsed = min(7200, max(0, now - run.started))
+        data = request.get_json()
+        progress, credited = run_results(player.progress, data, elapsed, run.coin_bonus)
+        evolved = record_run(g.db, run, data, credited, now)
+        progress["discoveredEvolutions"] = list(dict.fromkeys(progress["discoveredEvolutions"] + evolved))
+        player.progress, run.credited = progress, credited
+        award_engagement(g.db, player, now, run.id)
         player.active_run = None
         player.revision += 1
         g.db.commit()
-        return {"credited": run.credited, "profile": profile(player)}
+        return {"credited": run.credited, "profile": profile(player),
+                "engagementRewards": recorded_rewards(g.db, player.id, run.id)}
+
+    @app.get("/api/engagement")
+    @authenticated
+    def engagement_status(player_id):
+        return player_engagement(g.db, get_player(player_id), int(time.time()))
+
+    @app.post("/api/engagement/privacy")
+    @authenticated
+    def leaderboard_privacy(player_id):
+        visible = request.get_json().get("visible")
+        if type(visible) is not bool:
+            raise RuleError("Visibility must be true or false.")
+        player = get_player(player_id, lock=True)
+        player.leaderboard_opt_in = visible
+        g.db.commit()
+        return {"visible": visible}
+
+    @app.get("/api/leaderboards")
+    @authenticated
+    def leaderboard_status(player_id):
+        period = request.args.get("period", "weekly")
+        metric = request.args.get("metric", "distance")
+        raw_page = request.args.get("page", "1")
+        if (period not in ("weekly", "all-time") or metric not in LEADERBOARD_METRICS
+            or not re.fullmatch(r"[1-9][0-9]{0,3}", raw_page)):
+            raise RuleError("Invalid leaderboard filters.")
+        return leaderboard(g.db, get_player(player_id), period, metric, int(raw_page), int(time.time()))
 
     return app
