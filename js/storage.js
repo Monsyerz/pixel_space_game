@@ -8,6 +8,7 @@
     SAVE_KEY,
     SAVE_VERSION,
     SHOP_ITEMS,
+    WEAPON_UPGRADE_COSTS,
     WEAPON_DEFINITIONS
   } = PSA;
   const knownOwnedItemIds = new Set([
@@ -17,7 +18,7 @@
 
   function safeInteger(value, fallback) {
     const number = Number(value);
-    return Number.isFinite(number) && number >= 0 ? Math.floor(number) : fallback;
+    return Number.isSafeInteger(Math.floor(number)) && number >= 0 ? Math.floor(number) : fallback;
   }
 
   function itemMatchesType(itemId, type) {
@@ -31,8 +32,8 @@
 
   function normalizeWeaponId(value) {
     if (typeof value !== "string") return DEFAULT_SAVE.selectedWeapon;
-    if (WEAPON_DEFINITIONS[value]) return value;
-    return LEGACY_WEAPON_IDS[value] || DEFAULT_SAVE.selectedWeapon;
+    if (Object.hasOwn(WEAPON_DEFINITIONS, value)) return value;
+    return Object.hasOwn(LEGACY_WEAPON_IDS, value) ? LEGACY_WEAPON_IDS[value] : DEFAULT_SAVE.selectedWeapon;
   }
 
   function normalizeWeaponUpgrades(value) {
@@ -61,9 +62,9 @@
     }
 
     const ownedItems = Array.isArray(parsed.ownedItems)
-      ? parsed.ownedItems.filter(itemId => (
+      ? [...new Set(parsed.ownedItems.filter(itemId => (
         typeof itemId === "string" && knownOwnedItemIds.has(itemId)
-      ))
+      )))]
       : [];
 
     for (const defaultItem of DEFAULT_SAVE.ownedItems) {
@@ -109,5 +110,48 @@
     }
   }
 
-  PSA.storage = Object.freeze({ load, normalizeWeaponId, normalizeWeaponUpgrades, save });
+  function transact(current, action) {
+    const fail = message => ({ ok: false, message });
+    const candidate = JSON.parse(JSON.stringify(current));
+    let cost = 0;
+    let message;
+    if (action.kind === "buy" || action.kind === "equip") {
+      const item = SHOP_ITEMS.find(item => item.id === action.id);
+      if (!item) return fail("This item is unavailable.");
+      const owned = candidate.ownedItems.includes(item.id);
+      if (action.kind === "buy") {
+        if (owned) return fail("Already owned.");
+        cost = item.price;
+        candidate.ownedItems.push(item.id);
+        message = `${item.name} unlocked. Select Equip to use it.`;
+      } else {
+        if (!owned) return fail("Purchase this item before equipping it.");
+        candidate[{ skin: "selectedSkin", support: "selectedSupport", trail: "selectedTrail" }[item.type]] = item.id;
+        message = `${item.name} equipped.`;
+      }
+    } else if (action.kind === "weapon") {
+      if (!Object.hasOwn(WEAPON_DEFINITIONS, action.id)) return fail("Unknown weapon.");
+      const weapon = WEAPON_DEFINITIONS[action.id];
+      const stat = weapon.stats.find(stat => stat.id === action.stat);
+      if (!stat) return fail("Unknown weapon upgrade.");
+      const levels = candidate.weaponUpgrades[weapon.id];
+      const level = levels[stat.id];
+      if (level !== action.level) return fail("This upgrade has already changed.");
+      cost = WEAPON_UPGRADE_COSTS[level - 1];
+      if (cost === undefined) return fail("Maximum level reached.");
+      levels[stat.id]++;
+      message = `${weapon.name} ${stat.label.toLowerCase()} upgraded to level ${level + 1}.`;
+    } else {
+      return fail("This action is unavailable.");
+    }
+
+    if (!Number.isSafeInteger(cost) || cost < 0) return fail("Invalid price.");
+    if (!Number.isSafeInteger(candidate.coins) || candidate.coins < 0) return fail("Invalid balance.");
+    if (candidate.coins < cost) return fail(`Requires ${cost} coins. You have ${candidate.coins}.`);
+    candidate.coins -= cost;
+    if (!save(candidate)) return fail("Save unavailable. No coins were spent.");
+    return { ok: true, state: candidate, message };
+  }
+
+  PSA.storage = Object.freeze({ load, normalizeWeaponId, normalizeWeaponUpgrades, save, transact });
 })(window);

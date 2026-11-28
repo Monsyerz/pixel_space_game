@@ -36,7 +36,6 @@ const encounterManager = createEncounterManager({
   metrics: runMetrics
 });
 let save = storage.load();
-let noticeReturnState = GAME_STATE.MENU;
 let animationId = 0;
 let lastTime = performance.now();
 const keys = new Set();
@@ -79,7 +78,6 @@ const SCREEN_BY_STATE = Object.freeze({
   [GAME_STATE.GAME_OVER]: "gameOverScreen",
   [GAME_STATE.SHOP]: "shopScreen",
   [GAME_STATE.STATS]: "statsScreen",
-  [GAME_STATE.NOTICE]: "noticeScreen",
   [GAME_STATE.VICTORY]: "winScreen",
   [GAME_STATE.QUIT]: "quitScreen"
 });
@@ -109,54 +107,14 @@ function selectedItemIdForType(type) {
   return save.selectedSupport;
 }
 
-function selectItem(item) {
-  if (item.type === "skin") save.selectedSkin = item.id;
-  if (item.type === "support") save.selectedSupport = item.id;
-}
-
-function openNotice(title, text, returnState = GAME_STATE.MENU) {
-  noticeReturnState = returnState;
-  document.getElementById("noticeTitle").textContent = title;
-  document.getElementById("noticeText").textContent = text;
-  setGameState(GAME_STATE.NOTICE);
-}
-
-function closeNotice() {
-  if (noticeReturnState === GAME_STATE.SHOP) {
-    openShop();
-  } else {
-    openMenu();
+function completeHangarAction(action) {
+  const result = storage.transact(save, action);
+  if (result.ok) {
+    save = result.state;
+    updateCoinDisplays();
   }
-}
-
-function purchaseOrEquip(itemId) {
-  const item = SHOP_ITEMS.find(candidate => candidate.id === itemId);
-  if (!item) return;
-
-  const isOwned = save.ownedItems.includes(item.id);
-
-  if (!isOwned) {
-    if (save.coins < item.price) {
-      openNotice(
-        "NOT ENOUGH COINS",
-        `Potrzebujesz ${item.price} coins. Masz ${save.coins}.`,
-        GAME_STATE.SHOP
-      );
-      return;
-    }
-
-    save.coins -= item.price;
-    save.ownedItems.push(item.id);
-    persistSave();
-    renderShop();
-    return;
-  }
-
-  if (selectedItemIdForType(item.type) !== item.id) {
-    selectItem(item);
-    persistSave();
-    renderShop();
-  }
+  document.getElementById("shopFeedback").textContent = result.message;
+  return result.ok;
 }
 
 function upgradeCostForLevel(level) {
@@ -215,30 +173,6 @@ function openStartingWeaponSelection() {
   document.querySelector('#startingWeaponChoices [aria-pressed="true"]').focus();
 }
 
-function upgradeWeaponStat(weaponId, statId) {
-  const weapon = WEAPON_DEFINITIONS[weaponId];
-  const stat = weapon?.stats.find(candidate => candidate.id === statId);
-  if (!weapon || !stat) return;
-
-  const currentLevel = Math.min(5, Math.max(1, save.weaponUpgrades[weaponId][statId] || 1));
-  const cost = upgradeCostForLevel(currentLevel);
-  if (cost === null) return;
-
-  if (save.coins < cost) {
-    openNotice(
-      "NOT ENOUGH COINS",
-      `${stat.label} requires ${cost} coins. You have ${save.coins}.`,
-      GAME_STATE.SHOP
-    );
-    return;
-  }
-
-  save.coins -= cost;
-  save.weaponUpgrades[weaponId][statId] = currentLevel + 1;
-  persistSave();
-  renderShop();
-}
-
 function renderArsenal() {
   const selector = document.createElement("div");
   selector.className = "arsenal-selector";
@@ -283,7 +217,8 @@ function renderArsenal() {
     levels.className = "arsenal-level";
     levels.textContent = `${"★".repeat(level)}${"☆".repeat(5 - level)}  Lv.${level}`;
     const value = document.createElement("small");
-    value.textContent = `CURRENT ${formatWeaponStatValue(stat, level)}`;
+    value.textContent = `CURRENT ${formatWeaponStatValue(stat, level)}`
+      + (cost === null ? "" : ` → NEXT ${formatWeaponStatValue(stat, level + 1)}`);
     statInfo.append(label, levels, value);
 
     const upgrade = document.createElement("button");
@@ -291,7 +226,9 @@ function renderArsenal() {
     upgrade.disabled = cost === null;
     upgrade.textContent = cost === null ? "MAX LEVEL" : `UPGRADE — ${cost} COINS`;
     upgrade.setAttribute("aria-label", `${weapon.name} ${stat.label} ${upgrade.textContent}`);
-    upgrade.addEventListener("click", () => upgradeWeaponStat(weapon.id, stat.id));
+    upgrade.addEventListener("click", () => {
+      if (completeHangarAction({ kind: "weapon", id: weapon.id, stat: stat.id, level })) renderShop();
+    });
 
     row.append(statInfo, upgrade);
     statList.append(row);
@@ -349,7 +286,9 @@ function renderShop() {
       action.type = "button";
       action.textContent = equipped ? "EQUIPPED" : owned ? "EQUIP" : `BUY ${item.price}`;
       action.disabled = equipped;
-      action.addEventListener("click", () => purchaseOrEquip(item.id));
+      action.addEventListener("click", () => {
+        if (completeHangarAction({ kind: owned ? "equip" : "buy", id: item.id })) renderShop();
+      });
 
       card.append(name, description, price, status, action);
       grid.append(card);
@@ -360,6 +299,7 @@ function renderShop() {
 }
 
 function openShop() {
+  document.getElementById("shopFeedback").textContent = "";
   if (!WEAPON_DEFINITIONS[arsenalWeaponId]) arsenalWeaponId = save.selectedWeapon;
   renderShop();
   setGameState(GAME_STATE.SHOP);
@@ -1453,15 +1393,6 @@ document.getElementById("gameOverShopButton").addEventListener("click", openShop
 document.getElementById("mainMenuButton").addEventListener("click", openMenu);
 document.getElementById("winMenuButton").addEventListener("click", openMenu);
 document.getElementById("winShopButton").addEventListener("click", openShop);
-document.getElementById("buyCoinsButton").addEventListener("click", () => {
-  openNotice(
-    "COINS",
-    "Zakup coinów zostanie podłączony później. Przycisk jest teraz tylko placeholderem.",
-    GAME_STATE.MENU
-  );
-});
-document.getElementById("noticeBackButton").addEventListener("click", closeNotice);
-
 initStars();
 updateCoinDisplays();
 openMenu();

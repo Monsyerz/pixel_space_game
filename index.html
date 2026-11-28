@@ -30,13 +30,12 @@
       <div class="coin-row">
         <span aria-hidden="true">●</span>
         <span class="coinValue">0</span>
-        <button id="buyCoinsButton" class="coin-plus" type="button" aria-label="Informacja o przyszłym zakupie coinów">+</button>
       </div>
       <h1>PIXEL SPACE<br>ASSAULT</h1>
       <p class="subtitle">ENDLESS RUN • SURVIVE AS LONG AS YOU CAN</p>
       <div class="menu-buttons">
         <button id="startButton" type="button">START GAME</button>
-        <button id="shopButton" class="gold" type="button">ARSENAL</button>
+        <button id="shopButton" class="gold" type="button">HANGAR</button>
         <button id="statsButton" class="secondary" type="button">STATS</button>
         <button id="quitButton" class="danger" type="button">QUIT</button>
       </div>
@@ -65,8 +64,9 @@
         <span class="coinValue">0</span>
       </div>
       <div class="panel shop-panel">
-        <h2>ARSENAL</h2>
-        <p class="subtitle">All weapons are free. Equip one weapon and spend coins only on permanent stat upgrades.</p>
+        <h2>HANGAR</h2>
+        <p class="subtitle">Earn coins during runs. Spend them on upgrades and unlocks.</p>
+        <p id="shopFeedback" role="status"></p>
         <div id="shopContent"></div>
         <div class="row">
           <button id="shopBackButton" class="secondary" type="button">BACK</button>
@@ -99,7 +99,7 @@
       <p id="totalCoinsText">TOTAL COINS: 0</p>
       <div class="menu-buttons">
         <button id="retryButton" type="button">TRY AGAIN</button>
-        <button id="gameOverShopButton" class="gold" type="button">ARSENAL</button>
+        <button id="gameOverShopButton" class="gold" type="button">HANGAR</button>
         <button id="mainMenuButton" class="secondary" type="button">MAIN MENU</button>
       </div>
     </section>
@@ -109,7 +109,7 @@
       <p id="winText">Wygrałeś wszystkie 25 leveli.</p>
       <div class="menu-buttons">
         <button id="winMenuButton" type="button">MAIN MENU</button>
-        <button id="winShopButton" class="gold" type="button">ARSENAL</button>
+        <button id="winShopButton" class="gold" type="button">HANGAR</button>
       </div>
     </section>
 
@@ -119,13 +119,6 @@
       <button id="quitBackButton" class="secondary" type="button">BACK</button>
     </section>
 
-    <section id="noticeScreen" class="screen hidden">
-      <div class="panel notice-panel">
-        <h2 id="noticeTitle">COINS</h2>
-        <p id="noticeText" class="subtitle">Zakup coinów zostanie podłączony później.</p>
-        <button id="noticeBackButton" class="secondary" type="button">BACK</button>
-      </div>
-    </section>
   </main>
 
   <script src="js/config.js" defer></script>
