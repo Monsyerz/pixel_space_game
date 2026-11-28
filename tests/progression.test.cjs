@@ -94,3 +94,36 @@ test("permanent weapon, temporary weapon and pilot bonuses stack once", () => {
   inventory.reset();
   assert.equal(inventory.getWeapons().length, 0);
 });
+
+test("all evolution recipes require both run levels and survive later pickups only in the active run", () => {
+  const { PSA } = fixture({});
+  const { weaponLevel, partnerLevel } = PSA.EVOLUTION_BALANCE;
+  assert.equal(Object.keys(PSA.WEAPON_EVOLUTIONS).length, Object.keys(PSA.WEAPON_DEFINITIONS).length);
+  for (const recipe of Object.values(PSA.WEAPON_EVOLUTIONS)) {
+    const inventory = PSA.createRunWeaponInventory(() => ({ damage: 8 }));
+    assert.equal(inventory.evolve("__proto__"), null);
+    assert.equal(inventory.evolve(recipe.id), null);
+    const upgrades = { [recipe.id]: { damage: 5 } };
+    inventory.add(recipe.id, upgrades);
+    inventory.add(recipe.partner, {});
+    assert.equal(inventory.evolve(recipe.id), null);
+    for (let i = 0; i < weaponLevel; i++) inventory.collect(recipe.id);
+    assert.equal(inventory.evolve(recipe.id), null);
+    for (let i = 0; i < partnerLevel; i++) inventory.collect(recipe.partner);
+    const base = inventory.getWeapons()[0];
+    base.fireCooldown = 0.21;
+    const entry = inventory.evolve(recipe.id);
+    assert.equal(entry, base);
+    assert.equal(entry.weapon.name, recipe.name);
+    assert.equal(entry.weapon.upgradeLevels.damage, 5);
+    assert.equal(entry.weapon.id, recipe.id);
+    assert.equal(entry.fireCooldown, 0.21);
+    assert.ok(entry.weapon.damage > 0);
+    assert.equal(inventory.evolve(recipe.id), null);
+    assert.equal(inventory.collect(recipe.id).weapon.evolution, recipe);
+    assert.equal(upgrades[recipe.id].damage, 5);
+    inventory.reset();
+    inventory.add(recipe.id, upgrades);
+    assert.equal(inventory.getWeapons()[0].weapon.evolution, undefined);
+  }
+});

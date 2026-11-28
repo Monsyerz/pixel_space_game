@@ -92,6 +92,32 @@
     maximumEnemyBullets: 80
   });
 
+  PSA.EVOLUTION_BALANCE = Object.freeze({
+    weaponLevel: 3,
+    partnerLevel: 1,
+    partnerDropEveryKills: 12,
+    maximumPlayerBullets: 180,
+    maximumParticles: 360,
+    maximumEffects: 96
+  });
+
+  PSA.WEAPON_EVOLUTIONS = Object.freeze(Object.fromEntries([
+    ["laser", "lightning", "Twin Pulse", "#66ffb8",
+      "A pair of parallel energy bolts cuts through enemy columns.", { damageScale: 0.72, penetrationBonus: 1, offset: 8 }],
+    ["shotgun", "plasma", "Nova Burst", "#ff83e1",
+      "A broader fan of piercing pellets covers overlapping lanes.", { pelletsBonus: 2, spreadScale: 1.25, penetrationBonus: 1, damageScale: 0.90 }],
+    ["lightning", "railgun", "Feedback Storm", "#7df3ff",
+      "Lightning reaches more targets and discharges back into its first target.", { chainBonus: 2, echoScale: 0.50 }],
+    ["rocket", "shotgun", "Scatterhead", "#ffcf5a",
+      "Rocket explosions launch forward shrapnel that can hit fresh targets.", { fragments: 3, fragmentDamageScale: 0.40, fragmentSpread: 0.68, fragmentSpeed: 460, fragmentLife: 0.42 }],
+    ["railgun", "laser", "Quantum Rail", "#91a1ff",
+      "The rail slug charges each time it passes through a target.", { penetrationBonus: 2, chargePerHit: 0.15, maximumChargeHits: 3, damageScale: 1.15 }],
+    ["plasma", "rocket", "Aftershock Plasma", "#ff8e91",
+      "Plasma impacts leave a short-lived field that detonates again.", { pulseDelay: 0.30, pulseRadiusScale: 1.35, pulseDamageScale: 0.55 }]
+  ].map(([id, partner, name, color, description, stats]) => [
+    id, Object.freeze({ id, partner, name, color, description, stats: Object.freeze(stats) })
+  ])));
+
   PSA.WEAPON_DEFINITIONS = Object.freeze({
     laser: Object.freeze({
       id: "laser",

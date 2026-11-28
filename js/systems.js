@@ -2,7 +2,7 @@
   "use strict";
 
   const PSA = global.PSA;
-  const { ENDLESS_BALANCE, LASER_MILESTONE, MAX_RUN_WEAPONS, TEMPORARY_WEAPON_SCALING, WEAPON_DEFINITIONS } = PSA;
+  const { ENDLESS_BALANCE, LASER_MILESTONE, MAX_RUN_WEAPONS, TEMPORARY_WEAPON_SCALING, WEAPON_DEFINITIONS, WEAPON_EVOLUTIONS, EVOLUTION_BALANCE } = PSA;
   const validStates = new Set(Object.values(PSA.GAME_STATE));
   let currentState = null;
   let stateChangeHandler = null;
@@ -44,7 +44,7 @@
     return stat.values[safeLevel - 1];
   };
 
-  PSA.createWeaponRuntime = function createWeaponRuntime(weaponId, weaponUpgrades, temporaryLevel = 0, pilotBonuses = {}) {
+  PSA.createWeaponRuntime = function createWeaponRuntime(weaponId, weaponUpgrades, temporaryLevel = 0, pilotBonuses = {}, evolved = false) {
     const definition = WEAPON_DEFINITIONS[weaponId] || WEAPON_DEFINITIONS.laser;
     const savedLevels = weaponUpgrades?.[definition.id] || {};
     const upgradeLevels = {};
@@ -90,6 +90,22 @@
       runtime.projectileHeight = runtime.projectileSize;
     }
 
+    const evolution = evolved && Object.hasOwn(WEAPON_EVOLUTIONS, runtime.id)
+      ? WEAPON_EVOLUTIONS[runtime.id] : null;
+    if (evolution) {
+      const stats = evolution.stats;
+      runtime.evolution = evolution;
+      runtime.name = evolution.name;
+      runtime.shortName = evolution.name.toUpperCase();
+      runtime.projectileColor = evolution.color;
+      runtime.effectColor = evolution.color;
+      runtime.damage *= stats.damageScale ?? 1;
+      if (stats.penetrationBonus) runtime.penetration += stats.penetrationBonus;
+      if (stats.pelletsBonus) runtime.pellets += stats.pelletsBonus;
+      if (stats.spreadScale) runtime.spread *= stats.spreadScale;
+      if (stats.chainBonus) runtime.chain += stats.chainBonus;
+    }
+
     runtime.upgradeLevels = Object.freeze(upgradeLevels);
     return Object.freeze(runtime);
   };
@@ -126,7 +142,8 @@
           weaponId,
           { [weaponId]: existing.weapon.upgradeLevels },
           existing.temporaryLevel,
-          getPilotBonuses()
+          getPilotBonuses(),
+          Boolean(existing.weapon.evolution)
         );
         return existing;
       }
@@ -134,8 +151,23 @@
       return weapons[weapons.length - 1];
     }
 
+    function evolve(weaponId) {
+      if (!Object.hasOwn(WEAPON_EVOLUTIONS, weaponId)) return null;
+      const { partner } = WEAPON_EVOLUTIONS[weaponId];
+      const entry = weapons.find(candidate => candidate.weapon.id === weaponId);
+      const catalyst = weapons.find(candidate => candidate.weapon.id === partner);
+      if (!entry || entry.weapon.evolution || entry.temporaryLevel < EVOLUTION_BALANCE.weaponLevel
+        || !catalyst || catalyst.temporaryLevel < EVOLUTION_BALANCE.partnerLevel) return null;
+
+      entry.weapon = PSA.createWeaponRuntime(
+        weaponId, { [weaponId]: entry.weapon.upgradeLevels }, entry.temporaryLevel, getPilotBonuses(), true
+      );
+      return entry;
+    }
+
     return Object.freeze({
       has,
+      evolve,
       add,
       collect,
       getWeapons() {
