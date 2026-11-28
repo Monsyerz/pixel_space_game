@@ -1,7 +1,7 @@
 import os
 from pathlib import Path
 
-from sqlalchemy import BigInteger, Boolean, ForeignKey, Integer, JSON, String, create_engine
+from sqlalchemy import BigInteger, Boolean, ForeignKey, Index, Integer, JSON, String, create_engine, false
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.engine import URL
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -23,6 +23,7 @@ class Player(Base):
     imported: Mapped[bool] = mapped_column(Boolean, default=False)
     revision: Mapped[int] = mapped_column(Integer, default=0)
     active_run: Mapped[str | None] = mapped_column(String(32))
+    leaderboard_opt_in: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
 
 
 class Login(Base):
@@ -49,6 +50,45 @@ class Run(Base):
     started: Mapped[int] = mapped_column(BigInteger)
     coin_bonus: Mapped[int] = mapped_column(Integer)
     credited: Mapped[int | None] = mapped_column(Integer)
+    starter: Mapped[str | None] = mapped_column(String(16))
+
+
+class RunSummary(Base):
+    __tablename__ = "run_summaries"
+    __table_args__ = (
+        Index("ix_run_summaries_player_finished", "player_id", "finished"),
+        Index("ix_run_summaries_finished", "finished"),
+    )
+
+    run_id: Mapped[str] = mapped_column(ForeignKey("runs.id", ondelete="CASCADE"), primary_key=True)
+    player_id: Mapped[str] = mapped_column(ForeignKey("players.id", ondelete="CASCADE"))
+    finished: Mapped[int] = mapped_column(BigInteger)
+    starter: Mapped[str | None] = mapped_column(String(16))
+    survival: Mapped[int] = mapped_column(Integer)
+    distance: Mapped[int] = mapped_column(Integer)
+    kills: Mapped[int] = mapped_column(Integer)
+    bosses: Mapped[int] = mapped_column(Integer)
+    xp: Mapped[int] = mapped_column(Integer)
+    score: Mapped[int] = mapped_column(Integer)
+    combat_coins: Mapped[int] = mapped_column(Integer)
+
+
+class RunEvolution(Base):
+    __tablename__ = "run_evolutions"
+
+    run_id: Mapped[str] = mapped_column(ForeignKey("run_summaries.run_id", ondelete="CASCADE"), primary_key=True)
+    weapon: Mapped[str] = mapped_column(String(16), primary_key=True)
+
+
+class EngagementReward(Base):
+    __tablename__ = "engagement_rewards"
+
+    player_id: Mapped[str] = mapped_column(ForeignKey("players.id", ondelete="CASCADE"), primary_key=True)
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    awarded: Mapped[int] = mapped_column(BigInteger)
+    title: Mapped[str] = mapped_column(String(120))
+    coins: Mapped[int] = mapped_column(Integer)
+    run_id: Mapped[str | None] = mapped_column(ForeignKey("run_summaries.run_id", ondelete="SET NULL"))
 
 
 def database_url():
