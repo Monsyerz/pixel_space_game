@@ -9,6 +9,7 @@ x-app: &app
     POSTGRES_USER: pixel
     POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
     COOKIE_SECURE: ${COOKIE_SECURE:-0}
+    PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-}
 
 services:
   db:

@@ -33,6 +33,14 @@ class Login(Base):
     expires: Mapped[int] = mapped_column(BigInteger)
 
 
+class AuthLimit(Base):
+    __tablename__ = "auth_limits"
+
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    expires: Mapped[int] = mapped_column(BigInteger, index=True)
+    attempts: Mapped[int] = mapped_column(Integer)
+
+
 class Run(Base):
     __tablename__ = "runs"
 
@@ -60,4 +68,4 @@ def database_url():
 
 
 def database_engine(url=None):
-    return create_engine(url or database_url(), pool_pre_ping=True)
+    return create_engine(url or database_url(), pool_pre_ping=True, hide_parameters=True)

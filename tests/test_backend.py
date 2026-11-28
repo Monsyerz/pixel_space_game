@@ -38,6 +38,7 @@ class BackendTest(unittest.TestCase):
 
     def setUp(self):
         self.client = self.app.test_client()
+        self.client.environ_base["REMOTE_ADDR"] = "10." + ".".join(str(value) for value in secrets.token_bytes(3))
         self.name = "pilot_" + secrets.token_hex(5)
 
     def post(self, path, data=None, client=None):
@@ -71,6 +72,59 @@ class BackendTest(unittest.TestCase):
         self.assertEqual(self.post("login", {"username": self.name, "password": "incorrect"}).status_code, 401)
         self.assertEqual(self.post("login", {"username": self.name.upper(), "password": PASSWORD}).status_code, 200)
         self.assertEqual(self.app.test_client().get("/api/profile").status_code, 401)
+
+    def test_cross_origin_and_cross_site_writes_are_rejected(self):
+        for source in ("https://other.example", "null"):
+            response = self.client.post("/api/logout", json={}, headers={**HEADER, "Origin": source})
+            self.assertEqual(response.status_code, 403)
+        response = self.client.post("/api/logout", json={}, headers={**HEADER, "Sec-Fetch-Site": "cross-site"})
+        self.assertEqual(response.status_code, 403)
+        response = self.client.post("/api/logout", json={}, headers={**HEADER, "Origin": "http://localhost"})
+        self.assertEqual(response.status_code, 200)
+
+    def test_public_https_requires_secure_cookies_and_uses_configured_origin(self):
+        with patch.dict(os.environ, {"PUBLIC_ORIGIN": "https://play.example", "COOKIE_SECURE": "0"}):
+            with self.assertRaisesRegex(RuntimeError, "COOKIE_SECURE"):
+                create_app(self.url)
+        with patch.dict(os.environ, {"PUBLIC_ORIGIN": "https://play.example/", "COOKIE_SECURE": "1"}):
+            app = create_app(self.url)
+        try:
+            client = app.test_client()
+            client.environ_base["REMOTE_ADDR"] = self.client.environ_base["REMOTE_ADDR"]
+            response = client.post("/api/register", base_url="http://internal:8080",
+                                   json={"username": self.name, "password": PASSWORD},
+                                   headers={**HEADER, "Origin": "https://play.example"})
+            self.assertEqual(response.status_code, 201, response.json)
+            cookie = client.get_cookie(COOKIE, domain="internal")
+            self.assertTrue(cookie.secure and cookie.http_only)
+            self.assertEqual(response.headers["Strict-Transport-Security"], "max-age=31536000")
+            csp = client.get("/").headers["Content-Security-Policy"]
+            self.assertIn("frame-ancestors 'none'", csp)
+            self.assertNotIn("unsafe-inline", csp)
+        finally:
+            app.extensions["pixel_engine"].dispose()
+
+    def test_auth_limits_survive_app_recreation_and_ignore_untrusted_forwarded_ip(self):
+        remote = self.client.environ_base["REMOTE_ADDR"]
+        limits = {"login": (2, 60), "register": (2, 60)}
+        invalid = {"username": self.name, "password": "incorrect"}
+        with patch.dict(self.app.config, {"AUTH_LIMITS": limits}), patch("backend.app.time.time", return_value=1200):
+            for _ in range(2):
+                self.assertEqual(self.post("login", invalid).status_code, 401)
+        restarted = create_app(self.url)
+        restarted.config["AUTH_LIMITS"] = limits
+        try:
+            client = restarted.test_client()
+            client.environ_base["REMOTE_ADDR"] = remote
+            with patch("backend.app.time.time", return_value=1205):
+                blocked = client.post("/api/login", json=invalid, headers={**HEADER, "X-Forwarded-For": "198.51.100.9"})
+                self.assertEqual(blocked.status_code, 429)
+                self.assertEqual(blocked.headers["Retry-After"], "55")
+                self.assertEqual(self.post("register", {"username": self.name, "password": PASSWORD}, client).status_code, 201)
+            with patch("backend.app.time.time", return_value=1260):
+                self.assertEqual(self.post("login", invalid, client).status_code, 401)
+        finally:
+            restarted.extensions["pixel_engine"].dispose()
 
     def test_migration_is_one_time_and_sanitized(self):
         self.register()

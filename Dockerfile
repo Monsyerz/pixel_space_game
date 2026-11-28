@@ -13,4 +13,4 @@ COPY js ./js
 
 USER pixel
 EXPOSE 8080
-CMD ["python", "-m", "waitress", "--listen=0.0.0.0:8080", "--call", "backend.app:create_app"]
+CMD ["python", "-m", "waitress", "--listen=0.0.0.0:8080", "--max-request-header-size=16384", "--max-request-body-size=65536", "--channel-timeout=30", "--call", "backend.app:create_app"]

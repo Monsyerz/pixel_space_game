@@ -6,7 +6,7 @@ $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 Push-Location -LiteralPath (Split-Path -Parent $PSScriptRoot)
 
-$settings = 'POSTGRES_PASSWORD', 'PSA_PORT', 'COOKIE_SECURE', 'PSA_TEST_BASE_URL'
+$settings = 'POSTGRES_PASSWORD', 'PSA_PORT', 'COOKIE_SECURE', 'PUBLIC_ORIGIN', 'PSA_TEST_BASE_URL'
 $previous = @{}
 foreach ($name in $settings) {
     $previous[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')

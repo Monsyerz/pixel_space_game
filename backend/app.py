@@ -14,8 +14,9 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import sessionmaker
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from backend.db import Login, Player, Run, database_engine
+from backend.db import AuthLimit, Login, Player, Run, database_engine
 from backend.economy import DEFAULTS, PILOTS, RuleError, hangar_action, import_legacy, run_results
+from backend.security import consume_auth_attempt, public_origin
 
 ROOT = Path(__file__).resolve().parents[1]
 COOKIE = "psa_session"
@@ -30,7 +31,14 @@ def digest(token):
 
 def create_app(database_url=None):
     app = Flask(__name__, static_folder=None)
-    app.config.update(MAX_CONTENT_LENGTH=64 * 1024, SESSION_COOKIE_SECURE=os.getenv("COOKIE_SECURE") == "1")
+    origin = public_origin(os.getenv("PUBLIC_ORIGIN"))
+    secure_cookie = os.getenv("COOKIE_SECURE") == "1"
+    if origin and not secure_cookie:
+        raise RuntimeError("PUBLIC_ORIGIN requires COOKIE_SECURE=1.")
+    app.config.update(
+        MAX_CONTENT_LENGTH=64 * 1024, SESSION_COOKIE_SECURE=secure_cookie,
+        AUTH_LIMITS={"login": (16, 60), "register": (10, 600)},
+    )
     engine = database_engine(database_url)
     sessions = sessionmaker(engine, expire_on_commit=False)
     app.extensions["pixel_engine"] = engine
@@ -38,6 +46,10 @@ def create_app(database_url=None):
     @app.before_request
     def prepare_request():
         if request.path.startswith("/api/") and request.method == "POST":
+            source = request.headers.get("Origin")
+            destination = origin or request.host_url.rstrip("/")
+            if request.headers.get("Sec-Fetch-Site") == "cross-site" or (source is not None and source != destination):
+                raise RuleError("Cross-origin writes are forbidden.", 403)
             if request.headers.get("X-PSA-Request") != "1" or not request.is_json:
                 raise RuleError("Expected a same-origin JSON request.", 415)
             if not isinstance(request.get_json(silent=True), dict):
@@ -50,6 +62,16 @@ def create_app(database_url=None):
         if request.path.startswith("/api/"):
             response.headers["Cache-Control"] = "no-store"
         response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Referrer-Policy"] = "same-origin"
+        response.headers["X-Frame-Options"] = "DENY"
+        if request.path == "/":
+            response.headers["Content-Security-Policy"] = (
+                "default-src 'none'; script-src 'self'; style-src 'self'; "
+                "img-src 'self' data:; connect-src 'self'; base-uri 'none'; "
+                "form-action 'self'; frame-ancestors 'none'"
+            )
+        if origin:
+            response.headers["Strict-Transport-Security"] = "max-age=31536000"
         return response
 
     @app.teardown_request
@@ -124,8 +146,25 @@ def create_app(database_url=None):
         g.db.execute(text("SELECT 1 FROM players LIMIT 1"))
         return {"status": "ok"}
 
+    def throttle_auth(category):
+        limit, seconds = app.config["AUTH_LIMITS"][category]
+        retry = consume_auth_attempt(g.db, category, request.remote_addr or "", int(time.time()), limit, seconds)
+        if retry:
+            return jsonify(error="Too many authentication attempts. Try again later."), 429, {"Retry-After": str(retry)}
+        return None
+
+    @app.cli.command("prune-auth-state")
+    def prune_auth_state():
+        """Remove expired sessions and authentication counters."""
+        now = int(time.time())
+        with sessions.begin() as db:
+            db.execute(delete(Login).where(Login.expires <= now))
+            db.execute(delete(AuthLimit).where(AuthLimit.expires <= now))
+
     @app.post("/api/register")
     def register():
+        if limited := throttle_auth("register"):
+            return limited
         data = request.get_json()
         username, password = data.get("username"), data.get("password")
         if not isinstance(username, str) or not USERNAME.fullmatch(username.lower()):
@@ -144,6 +183,8 @@ def create_app(database_url=None):
 
     @app.post("/api/login")
     def login():
+        if limited := throttle_auth("login"):
+            return limited
         data = request.get_json()
         username, password = data.get("username"), data.get("password")
         if not isinstance(username, str) or not isinstance(password, str) or len(password) > 128 or len(username) > 32:
