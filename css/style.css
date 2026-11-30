@@ -794,3 +794,54 @@ button.gold {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+.account-panel form,
+.account-panel label,
+.account-panel input {
+  min-width: 0;
+}
+
+#authFeedback {
+  color: var(--gold);
+  overflow-wrap: anywhere;
+  scroll-margin-block: 8px;
+}
+
+#authFeedback:empty {
+  display: none;
+}
+
+.loadout-support {
+  margin-top: 14px;
+  text-align: left;
+}
+
+#startingSupportChoices {
+  margin: 8px 0 0;
+}
+
+.loadout-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.loadout-actions button {
+  min-width: 0;
+  padding-inline: 8px;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 620px) {
+  #accountScreen .account-panel {
+    max-height: 100%;
+    overscroll-behavior: contain;
+  }
+}
+
+@media (max-width: 360px) {
+  .loadout-actions {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

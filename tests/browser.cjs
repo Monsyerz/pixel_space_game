@@ -404,3 +404,93 @@ test("weapon evolution impacts, discovery, and extended starter simulations", as
     await browser.close();
   }
 });
+
+test("account feedback, duplicate protection, and responsive account and loadout layouts", async () => {
+  const fs = require("node:fs");
+  const root = path.resolve(__dirname, "..");
+  const browser = await chromium.launch({ channel: process.env.PSA_BROWSER || "msedge" });
+  try {
+    for (const [width, height] of [[320, 568], [375, 667], [390, 844], [464, 812], [768, 1024], [1920, 1080]]) {
+      const page = await browser.newPage({ viewport: { width, height }, hasTouch: width < 800 });
+      let posts = 0;
+      let respond;
+      const pending = new Promise(resolve => { respond = resolve; });
+      await page.route("http://phase6.test/**", async route => {
+        const resource = new URL(route.request().url()).pathname;
+        if (resource === "/api/session") return route.fulfill({ json: { profile: null } });
+        if (resource === "/api/register") {
+          posts++;
+          await pending;
+          return route.fulfill({ status: 429, headers: { "Retry-After": "2" }, json: { error: "Rate limited" } });
+        }
+        if (resource === "/api/login") {
+          const attempt = route.request().postDataJSON().username;
+          if (attempt === "network_error") return route.abort();
+          return route.fulfill({ status: 401, json: { error: "Generic login failure" } });
+        }
+        if (resource === "/") {
+          const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
+          return route.fulfill({ contentType: "text/html", body: html.replace('content="disabled"', 'content="enabled"') });
+        }
+        return route.fulfill({ path: path.join(root, resource) });
+      });
+      await page.goto("http://phase6.test/");
+      await page.locator("#accountButton").click();
+      assert.equal(await page.evaluate(() => document.activeElement.id), "accountTitle");
+      await page.keyboard.press("Tab");
+      assert.equal(await page.evaluate(() => document.activeElement.name), "username");
+      await page.keyboard.press("Tab");
+      assert.equal(await page.evaluate(() => document.activeElement.name), "password");
+      const username = page.locator("#accountForm [name=username]");
+      const password = page.locator("#accountForm [name=password]");
+      const register = page.locator("#accountForm [value=register]");
+      const signIn = page.locator("#accountForm [value=login]");
+      const feedback = page.locator("#authFeedback");
+      await username.fill("test_pilot");
+      await password.fill("short");
+      await register.click();
+      await feedback.getByText("Use a password of 12–128 characters.").waitFor();
+      assert.equal(posts, 0);
+      assert.equal(await feedback.evaluate(node => {
+        const panel = node.closest(".account-panel");
+        const bounds = panel.getBoundingClientRect();
+        const rect = node.getBoundingClientRect();
+        return rect.top >= bounds.top && rect.bottom <= bounds.bottom && panel.scrollWidth <= panel.clientWidth;
+      }), true);
+      await password.fill("test-only-password");
+      await register.click();
+      await page.waitForFunction(() => document.querySelector("[value=register]").disabled);
+      assert.equal(await signIn.isDisabled(), true);
+      await page.locator("#accountForm").evaluate(form => form.requestSubmit(form.querySelector("[value=register]")));
+      respond();
+      await feedback.getByText(/Try again in [12] seconds/).waitFor();
+      assert.equal(posts, 1);
+      assert.equal(await signIn.isEnabled(), true);
+      await feedback.getByText("You can try again now.").waitFor();
+      assert.equal(await register.isEnabled(), true);
+      await signIn.click();
+      await feedback.getByText("Invalid username or password.").waitFor();
+      await username.fill("network_error");
+      await signIn.click();
+      await feedback.getByText(/Could not reach the account service/).waitFor();
+
+      await page.locator("#accountBackButton").click();
+      await page.locator("#accountButton").click();
+      assert.equal(await page.locator(".account-panel").evaluate(panel => panel.scrollTop), 0);
+      await page.locator("#accountBackButton").click();
+      await page.locator("#startButton").click();
+      const layout = await page.evaluate(() => {
+        const rect = selector => document.querySelector(selector).getBoundingClientRect();
+        const start = rect("#confirmStartButton"), back = rect("#weaponSelectionBackButton");
+        const drones = rect("#startingSupportChoices"), actions = rect(".loadout-actions");
+        return { equal: Math.abs(start.width - back.width) <= 1,
+          aligned: Math.abs(drones.left - actions.left) <= 1 && Math.abs(drones.right - actions.right) <= 1,
+          stacked: back.top > start.top };
+      });
+      assert.deepEqual(layout, { equal: true, aligned: true, stacked: width <= 360 });
+      await page.close();
+    }
+  } finally {
+    await browser.close();
+  }
+});

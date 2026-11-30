@@ -166,14 +166,14 @@ def create_app(database_url=None):
 
     @app.post("/api/register")
     def register():
-        if limited := throttle_auth("register"):
-            return limited
         data = request.get_json()
         username, password = data.get("username"), data.get("password")
         if not isinstance(username, str) or not USERNAME.fullmatch(username.lower()):
             raise RuleError("Use 3–32 letters, digits or underscores for the username.")
         if not isinstance(password, str) or not 12 <= len(password) <= 128:
             raise RuleError("Use a password of 12–128 characters.")
+        if limited := throttle_auth("register"):
+            return limited
         player = Player(id=uuid4().hex, username=username.lower(), password_hash=generate_password_hash(password),
                         progress=deepcopy(DEFAULTS))
         g.db.add(player)

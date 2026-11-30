@@ -2,9 +2,10 @@
   "use strict";
 
   class AccountError extends Error {
-    constructor(message, status = 0) {
+    constructor(message, status = 0, retryAt = null) {
       super(message);
       this.status = status;
+      this.retryAt = retryAt;
     }
   }
 
@@ -25,11 +26,23 @@
     } catch {
       throw new AccountError("The account server did not respond. Try again.");
     }
+    const retryAfter = response.headers.get("Retry-After")?.trim();
+    const retryAt = retryAfter && /^\d+$/.test(retryAfter)
+      ? Date.now() + Number(retryAfter) * 1000
+      : Date.parse(retryAfter || "");
+    const deadline = Number.isFinite(retryAt) ? retryAt : null;
     if (!response.headers.get("content-type")?.includes("application/json")) {
-      throw new AccountError("The account server is unavailable.", response.status);
+      throw new AccountError("The account server is unavailable.", response.status, deadline);
     }
-    const result = await response.json();
-    if (!response.ok) throw new AccountError(result.error || "The account request failed.", response.status);
+    let result;
+    try {
+      result = await response.json();
+    } catch {
+      throw new AccountError("The account server returned an unreadable response.", response.status, deadline);
+    }
+    if (!response.ok || !result || typeof result !== "object") {
+      throw new AccountError(result?.error || "The account request failed.", response.status, deadline);
+    }
     return result;
   }
 

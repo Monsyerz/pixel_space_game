@@ -207,6 +207,9 @@ function openAccount() {
       : "You’re playing as a guest. Export your save to move it to an account.";
   renderAccount();
   setGameState(GAME_STATE.ACCOUNT);
+  const panel = accountForm.closest(".account-panel");
+  panel.scrollTop = 0;
+  document.getElementById("accountTitle").focus({ preventScroll: true });
 }
 
 async function restoreAccount() {
@@ -226,9 +229,9 @@ async function restoreAccount() {
   }
 }
 
-async function accountAction(action, body, successMessage) {
+async function accountAction(action, body, successMessage, feedback = accountStatus) {
   if (accountBusy) {
-    accountStatus.textContent = "Please wait for the current account request.";
+    feedback.textContent = "Please wait for the current account request.";
     return;
   }
   accountBusy = true;
@@ -238,7 +241,8 @@ async function accountAction(action, body, successMessage) {
     accountForm.reset();
     accountStatus.textContent = successMessage;
   } catch (error) {
-    accountStatus.textContent = error.message;
+    if (feedback === accountStatus) feedback.textContent = error.message;
+    return error;
   } finally {
     accountBusy = false;
   }
@@ -2082,11 +2086,93 @@ const saveFileInput = document.getElementById("saveFileInput");
 document.getElementById("importFileButton").addEventListener("click", () => saveFileInput.click());
 saveFileInput.addEventListener("change", importSaveFile);
 document.getElementById("retrySyncButton").addEventListener("click", () => syncFinishedRun(accountStatus));
-accountForm.addEventListener("submit", event => {
+const authFeedback = document.getElementById("authFeedback");
+const authButtons = [...accountForm.querySelectorAll("button[type=submit]")];
+const authRetry = new Map();
+let authPending = false;
+let authCountdown;
+let displayedCooldown = null;
+
+function updateAuthButtons() {
+  for (const button of authButtons) {
+    button.disabled = authPending || (authRetry.get(button.value) || 0) > Date.now();
+  }
+}
+
+function showAuthFeedback(message) {
+  displayedCooldown = null;
+  authFeedback.textContent = message;
+  if (gameState.is(GAME_STATE.ACCOUNT)) authFeedback.scrollIntoView({ block: "nearest" });
+}
+
+function authMessage(error, mode) {
+  if (error.status === 401) return "Invalid username or password.";
+  if (mode === "register" && error.status === 409) return "That username is unavailable. Choose another.";
+  if (!error.status || error.status >= 500) return "Could not reach the account service. Try again.";
+  return error.message;
+}
+
+accountForm.addEventListener("submit", async event => {
   event.preventDefault();
-  const fields = new FormData(accountForm);
   const mode = event.submitter?.value === "register" ? "register" : "login";
-  void accountAction(mode, { username: fields.get("username"), password: fields.get("password") }, "Signed in.");
+  if (authPending || (authRetry.get(mode) || 0) > Date.now()) return;
+  const fields = new FormData(accountForm);
+  const username = fields.get("username");
+  const password = fields.get("password");
+  if (mode === "register" && !/^[a-z0-9_]{3,32}$/i.test(username)) {
+    showAuthFeedback("Use 3–32 letters, digits or underscores for the username.");
+    return;
+  }
+  const length = [...password].length;
+  if (mode === "register" && (length < 12 || length > 128)) {
+    showAuthFeedback("Use a password of 12–128 characters.");
+    return;
+  }
+  if (!username || !password) {
+    showAuthFeedback("Enter your username and password.");
+    return;
+  }
+  if (accountBusy) {
+    showAuthFeedback("Please wait for the current account request.");
+    return;
+  }
+  authPending = true;
+  updateAuthButtons();
+  showAuthFeedback(mode === "register" ? "Creating account…" : "Signing in…");
+  try {
+    const error = await accountAction(mode, { username, password }, "Signed in.", authFeedback);
+    if (!error) {
+      authFeedback.textContent = "";
+    } else if (error.status === 429) {
+      if (error.retryAt > Date.now()) {
+        authRetry.set(mode, error.retryAt);
+        showAuthFeedback("Too many attempts. Try again in " + Math.ceil((error.retryAt - Date.now()) / 1000) + " seconds.");
+        displayedCooldown = mode;
+        authCountdown ??= setInterval(() => {
+          const now = Date.now();
+          if (displayedCooldown) {
+            const seconds = Math.max(0, Math.ceil((authRetry.get(displayedCooldown) - now) / 1000));
+            authFeedback.textContent = seconds
+              ? "Too many attempts. Try again in " + seconds + " seconds."
+              : "You can try again now.";
+            if (!seconds) displayedCooldown = null;
+          }
+          updateAuthButtons();
+          if (![...authRetry.values()].some(deadline => deadline > now)) {
+            clearInterval(authCountdown);
+            authCountdown = null;
+          }
+        }, 250);
+      } else {
+        showAuthFeedback("Too many attempts. Try again later.");
+      }
+    } else {
+      showAuthFeedback(authMessage(error, mode));
+    }
+  } finally {
+    authPending = false;
+    updateAuthButtons();
+  }
 });
 
 document.getElementById("startButton").addEventListener("click", openStartingWeaponSelection);

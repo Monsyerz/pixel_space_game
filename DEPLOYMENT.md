@@ -9,13 +9,30 @@
 | CSRF and browser isolation | Cookie-authenticated writes accept same-origin JSON with a custom header. Requests with a mismatched Origin or cross-site Fetch Metadata are rejected. The game document has a restrictive content security policy and cannot be embedded in a frame. | Keep the browser and API on one HTTPS origin. Preserve the Origin and Fetch Metadata headers at the proxy and leave CORS disabled for these routes. |
 | Database transactions | PostgreSQL row locks serialize account changes. Hangar writes use a revision check and reward claims are idempotent. Alembic manages schema changes. | Use separate migration and runtime database roles. The runtime role needs only the connection and table permissions required by the API and the auth-state cleanup job. |
 | API validation | The server checks body size, field types, ownership, prices, balances, and plausible run totals. | Treat run and imported-save claims as personal progression. Browser combat can be fabricated within plausibility limits. Require independently verifiable results before offering rankings with rewards or transferable value. |
-| Rate limiting | Registration allows 10 attempts per source in 10 minutes. Login allows 16 per source per minute. IPv6 sources are grouped by /64. Counters are atomic and shared across app replicas. | Restrict app ingress to a trusted reverse proxy and configure Waitress to trust forwarded client IPs from that proxy only. Layer edge limits on login, registration and other API writes. |
+| Rate limiting | Registration allows 10 well-formed attempts per source in 10 minutes. Format validation runs after bounded same-origin JSON request checks and before quota consumption, hashing, or database writes. Login allows 16 per source per minute. IPv6 sources are grouped by /64. Counters are atomic and shared across app replicas. | Restrict app ingress to a trusted reverse proxy and configure Waitress to trust forwarded client IPs from that proxy only. Layer edge limits on login, registration and other API writes. |
 | Secrets | Credentials are supplied through deployment configuration. The app supports a database URL or a mounted PostgreSQL password file. CI creates isolated test credentials. | Store production credentials in the deployment secret store. Use different staging and production identities, TLS for database connections, and restricted database networking. |
 | Deployment | The image runs as a non-root user with bounded request sizes. Docker Compose and hosted CI exercise migrations, health checks, gameplay, and restart persistence. | Run behind an HTTPS reverse proxy, keep PostgreSQL private, and test migrations and restores on staging before the first public release. |
 
 Same-origin request design and rate limiting references are available in the
 [OWASP CSRF prevention guide](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html)
 and [OWASP authentication guide](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html).
+
+## Phase 6 pre-release considerations
+
+A local Docker Desktop probe showed that requests to published ports via
+localhost and 127.0.0.1 reached Waitress through the same bridge peer.
+Those requests share a source-based quota. The probe also confirmed that
+Waitress discarded an untrusted forwarded address. Before public launch,
+verify source attribution from distinct clients through the real HTTPS proxy.
+Trust forwarding information only from explicitly configured proxies, and
+keep edge rate limiting in place.
+
+Malformed registrations are rejected before hashing and quota writes.
+The existing same-origin JSON rules and request size limits still apply,
+but they do not cap the volume of small malformed requests. Before public
+launch, apply request-rate and connection limits at ingress and verify they
+cover malformed traffic as well as well-formed signup attempts. Rehearse
+HTTPS staging and database backup restoration before publishing.
 
 ## 1. Provision staging
 

@@ -2,7 +2,7 @@ name: Game and container CI
 
 on:
   push:
-    branches: [main, feat/backend-docker-persistence, feat/player-engagement]
+    branches: [main, feat/backend-docker-persistence, feat/player-engagement, fix/phase6-bugfix-ui-polish]
   pull_request:
   workflow_dispatch:
 

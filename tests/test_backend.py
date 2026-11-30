@@ -396,3 +396,21 @@ class BackendTest(unittest.TestCase):
         self.assertEqual(len(next_week), 5)
         self.assertTrue(all(card["progress"] == 0 and card["unlockedAt"] is None for card in next_week))
         self.assertNotIn(goal["id"], {card["id"] for card in next_week})
+
+    def test_registration_validation_does_not_spend_quota_and_expiry_allows_signup(self):
+        options = {"username": self.name, "password": PASSWORD}
+        with patch("backend.app.time.time", return_value=1000):
+            for _ in range(12):
+                self.assertEqual(self.post("register", {**options, "password": "short"}).status_code, 400)
+                self.assertEqual(self.post("register", {**options, "username": "???"}).status_code, 400)
+            self.assertEqual(self.post("register", options).status_code, 201)
+            for _ in range(9):
+                self.assertEqual(self.post("register", options).status_code, 409)
+            blocked = self.post("register", {**options, "username": self.name + "b"})
+            self.assertEqual(blocked.status_code, 429)
+            self.assertEqual(blocked.headers["Retry-After"], "600")
+        with patch("backend.app.time.time", return_value=1599):
+            response = self.post("register", {**options, "username": self.name + "b"})
+            self.assertEqual(response.headers["Retry-After"], "1")
+        with patch("backend.app.time.time", return_value=1600):
+            self.assertEqual(self.post("register", {**options, "username": self.name + "b"}).status_code, 201)

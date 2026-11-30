@@ -150,6 +150,24 @@ python -m alembic upgrade head
 python -m waitress --listen=127.0.0.1:8080 --call backend.app:create_app
 ```
 
+### Account feedback and local acceptance
+
+If registration or sign-in fails, read the message beside the account form
+actions. A rate-limited action stays disabled until the server retry interval
+ends. The other action uses its own quota. Well-formed registrations are
+limited to ten attempts per source per ten minutes. See the [deployment
+roadmap](DEPLOYMENT.md#phase-6-pre-release-considerations) for Docker source
+attribution and remaining abuse-protection limits.
+
+For Phase 6 acceptance, open **Account** and test a short registration password,
+a valid registration with a fresh username, and a sign-in with the wrong
+password. On a narrow viewport, scroll to the buttons, submit, then use
+**Back → Account** and confirm the heading is visible again. Press Tab from
+the heading to reach Username, then Password. In **Start Game**, check that
+the support choices and actions share the same edges and that **Start** and
+**Back** have equal widths. Test 320 × 568, 375 × 667, 390 × 844, 464 × 812,
+768 × 1024, and 1920 × 1080.
+
 ### Move an existing guest save
 
 - On the same game URL, sign into a new account and choose **Copy Guest Save**.

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Phase 6 · Bug fixes and UI polish
+
+- Reject invalid signup formats before spending the regular registration quota. Well-formed signup attempts remain limited to ten per source in ten minutes.
+- Show account errors beside the form actions, disable both submit buttons while requests are pending, and display retry timing when the server provides it.
+- Reset account scrolling when opening the screen and bring validation feedback into view on narrow layouts.
+- Align the support selection and loadout actions. Start and Back share equal widths and stack on compact screens.
+- Manual acceptance passed 9/9. All 15 PostgreSQL and 11 JavaScript and Playwright tests passed, covering the six requested browser viewports and quota expiry. The isolated database and web restart check also passed. Physical-device coverage was not independently verified.
+
 ### Phase 5 · Player Engagement
 
 - Added 28 achievements across combat, survival, bosses, evolutions, permanent progression, economy, and collection. Unlocks show progress and award coins once.

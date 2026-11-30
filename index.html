@@ -47,14 +47,15 @@
 
     <section id="accountScreen" class="screen hidden" aria-labelledby="accountTitle">
       <div class="panel account-panel">
-        <h2 id="accountTitle">PILOT ACCOUNT</h2>
+        <h2 id="accountTitle" tabindex="-1">PILOT ACCOUNT</h2>
         <p id="accountStatus" role="status"></p>
-        <form id="accountForm">
+        <form id="accountForm" novalidate>
           <label>Username <input name="username" minlength="3" maxlength="32" autocomplete="username" required></label>
           <label>Password <input name="password" type="password" maxlength="128" autocomplete="current-password" required></label>
+          <p id="authFeedback" role="status" aria-atomic="true"></p>
           <div class="row">
-            <button name="mode" value="login">SIGN IN</button>
-            <button name="mode" value="register">REGISTER</button>
+            <button type="submit" name="mode" value="login">SIGN IN</button>
+            <button type="submit" name="mode" value="register">REGISTER</button>
           </div>
         </form>
         <div class="row">
@@ -80,10 +81,12 @@
           <p id="startingEvolutionText" class="arsenal-description"></p>
           <ul id="startingWeaponStats" class="starting-weapon-stats"></ul>
         </div>
-        <h3>SUPPORT DRONE</h3>
-        <div id="startingSupportChoices" class="arsenal-selector" role="group" aria-label="Support drone"></div>
-        <p id="supportFeedback" role="status"></p>
-        <div class="row">
+        <section class="loadout-support" aria-labelledby="supportDroneTitle">
+          <h3 id="supportDroneTitle">SUPPORT DRONE</h3>
+          <div id="startingSupportChoices" class="arsenal-selector" role="group" aria-labelledby="supportDroneTitle"></div>
+          <p id="supportFeedback" role="status"></p>
+        </section>
+        <div class="loadout-actions">
           <button id="confirmStartButton" type="button">START RUN</button>
           <button id="weaponSelectionBackButton" class="secondary" type="button">BACK</button>
         </div>
