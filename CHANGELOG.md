@@ -1,6 +1,12 @@
 # Changelog
 
-## Unreleased
+## v1.0.0 · Local release · 2026-11-30
+
+### Phase 7 · Local release readiness
+
+- Added opt-in loopback HTTPS staging with trusted proxy forwarding, ingress auth limits, and bounded logs.
+- Separated staging PostgreSQL bootstrap, migration, and runtime permissions.
+- Added isolated database archive and restore tools and a local v1.0.0 acceptance checklist. The standard Compose workflow remains available.
 
 ### Phase 6 · Bug fixes and UI polish
 

@@ -63,6 +63,19 @@ personal-record fields cannot populate a leaderboard. Clients still report
 combat, so rankings show plausibility-checked reports and are unsuitable for
 prizes or transferable value without independently verifiable combat.
 
+## Local v1.0.0
+
+The local application is complete. The standard Compose stack serves the
+Flask API and game on loopback, applies Alembic migrations before the app
+starts, and stores PostgreSQL data in a named volume. Optional HTTPS
+staging uses a separate volume and publishes one loopback Nginx port.
+Nginx overwrites forwarded client addresses, Waitress trusts only the
+configured proxy, and PostgreSQL separates bootstrap, migration, and runtime
+permissions. Ingress limits cover malformed authentication requests. Local
+archive tools restore into a new database and verify the migration head.
+See [the local release handoff](LOCAL_RELEASE.md) for commands, tests, and
+known limitations.
+
 ## Phase 5 handoff
 
 - The hardened backend base is `b440151`; both jobs passed on
@@ -80,7 +93,7 @@ prizes or transferable value without independently verifiable combat.
   account runs. Legacy records stay in personal saves. Combat reports are
   client-supplied and plausibility-checked, which limits their use for
   competitive play with prizes.
-- The app has not been deployed publicly. Remaining launch work includes
-  HTTPS staging, a database backup-restore drill, and physical-device
-  playtesting. See [the deployment roadmap](DEPLOYMENT.md).
-  Phase 6 has not started.
+- The app has not been deployed publicly. Local HTTPS and synthetic restore
+  were later verified in Phase 7. A recovery drill on a production host and
+  physical-device playtesting remain unverified. See the
+  [deployment roadmap](DEPLOYMENT.md).

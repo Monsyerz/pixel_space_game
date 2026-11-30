@@ -1,5 +1,10 @@
 # Public deployment roadmap
 
+This roadmap is for a future public deployment. The project is complete for
+local v1.0.0. See the [local release handoff](LOCAL_RELEASE.md) for startup and
+recovery. Public certificates, hosting, off-host backups, and external
+monitoring are future deployment considerations.
+
 ## Readiness review
 
 | Area | Current controls | Before public launch |

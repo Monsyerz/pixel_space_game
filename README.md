@@ -123,11 +123,22 @@ pixel-space-assault/
 │   ├── game.js
 │   ├── storage.js
 │   └── systems.js
+├── backend/         # Flask API, PostgreSQL roles, and Alembic
+├── ops/staging/     # Nginx, local TLS, and database archives
+├── compose.yaml     # standard local stack
+├── compose.staging.yaml
 ├── tests/
 ├── CHANGELOG.md
 ├── README.md
 └── .gitignore
 ```
+
+## Complete for local v1.0.0
+
+Pixel Space Assault v1.0.0 is complete for local play. The standard Docker
+Compose workflow is below. For optional isolated HTTPS staging,
+restricted database roles, backup and restore, and release acceptance, see the
+[local release handoff](LOCAL_RELEASE.md).
 
 ## Run with accounts and PostgreSQL
 
@@ -186,7 +197,7 @@ prior unfinished run, so use one active run per account.
 ### GitHub Actions CI
 
 The [Game and container CI workflow](.github/workflows/game-ci.yml) runs on
-pushes to `main`, `feat/backend-docker-persistence`, and `feat/player-engagement`, on pull requests, and
+pushes to the listed release and development branches, on pull requests, and
 when dispatched manually from Actions. It uses GitHub-hosted Ubuntu runners.
 
 - **JavaScript and Python regressions** checks the game’s progression logic,
@@ -197,6 +208,10 @@ when dispatched manually from Actions. It uses GitHub-hosted Ubuntu runners.
   runs Chromium desktop and touch tests against the deployment. It restarts the
   database and web containers and checks a test account, purchase, balance, and
   run claim afterward.
+
+The **HTTPS staging and restricted database recovery** job verifies trusted
+TLS, proxy attribution, ingress limits, runtime database permissions, and an
+isolated archive restore followed by a restart.
 
 The container job generates and masks a test-only database password. Each run
 gets its own Compose project and volume and cleans them up on the runner.
@@ -293,21 +308,13 @@ Signing in sends account actions and run summaries to the same-origin Flask
 API, which stores account data in PostgreSQL. The service does not use any
 third-party identity or gameplay APIs.
 
-## GitHub Pages
+## Known limitations
 
-The guest build can be published from GitHub without a build process. Accounts
-require the Flask deployment and PostgreSQL:
-
-1. Open `Settings` → `Pages` in the repository.
-2. Select `Deploy from a branch`.
-3. Select the project branch and the `/(root)` directory.
-4. Save the settings and wait for the publication to finish.
-
-## Future Features
-
-- More enemy types and bosses.
-- Sound effects and music using original local assets.
-- A settings screen and customizable controls.
-- Gamepad controls.
-- Improved visual effects, animations, and gameplay balance.
-- Save-data export and import.
+- The standard stack and optional HTTPS staging bind only to loopback.
+- Physical-device testing remains unverified. Browser automation covers
+  desktop and emulated touch.
+- Rankings rely on plausibility-checked client reports and are intended
+  for recreational play.
+- Public HTTPS certificates, hosting, encrypted off-host backups, and
+  external monitoring are future deployment considerations. See the
+  [deployment roadmap](DEPLOYMENT.md).

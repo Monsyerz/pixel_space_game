@@ -2,7 +2,7 @@ name: Game and container CI
 
 on:
   push:
-    branches: [main, feat/backend-docker-persistence, feat/player-engagement, fix/phase6-bugfix-ui-polish]
+    branches: [main, feat/backend-docker-persistence, feat/player-engagement, fix/phase6-bugfix-ui-polish, feat/phase7-production-readiness]
   pull_request:
   workflow_dispatch:
 
@@ -96,3 +96,18 @@ jobs:
       - name: Remove only this run’s temporary services and volume
         if: always() && env.POSTGRES_PASSWORD != ''
         run: docker compose down --volumes --remove-orphans
+
+  staging:
+    name: HTTPS staging and restricted database recovery
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Verify local HTTPS staging, ingress, roles, archive and restart
+        shell: pwsh
+        run: ./tests/staging-integration.ps1

@@ -1,0 +1,92 @@
+name: pixel-space-assault-staging
+
+x-logging: &bounded-logs
+  driver: json-file
+  options:
+    max-size: "5m"
+    max-file: "3"
+
+x-app: &app
+  image: pixel-space-assault-staging
+  build: .
+  logging: *bounded-logs
+
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_USER: pixel_admin
+      POSTGRES_DB: pixel
+      POSTGRES_PASSWORD: ${STAGING_ADMIN_PASSWORD:?Set STAGING_ADMIN_PASSWORD}
+      STAGING_MIGRATE_PASSWORD: ${STAGING_MIGRATE_PASSWORD:?Set STAGING_MIGRATE_PASSWORD}
+      STAGING_APP_PASSWORD: ${STAGING_APP_PASSWORD:?Set STAGING_APP_PASSWORD}
+    volumes:
+      - staging-data:/var/lib/postgresql
+      - ./ops/staging/bootstrap.sql:/docker-entrypoint-initdb.d/10-roles.sql:ro
+    networks: [database]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "pixel_admin", "-d", "pixel"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+    logging: *bounded-logs
+
+  migrate:
+    <<: *app
+    environment:
+      POSTGRES_USER: pixel_migrate
+      POSTGRES_PASSWORD: ${STAGING_MIGRATE_PASSWORD:?Set STAGING_MIGRATE_PASSWORD}
+    command: ["sh", "-ec", "python -m alembic upgrade head && python -m backend.staging_access"]
+    networks: [database]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:
+    <<: *app
+    environment:
+      POSTGRES_USER: pixel_app
+      POSTGRES_PASSWORD: ${STAGING_APP_PASSWORD:?Set STAGING_APP_PASSWORD}
+      PUBLIC_ORIGIN: https://localhost:18443
+      COOKIE_SECURE: "1"
+    command: ["python", "-m", "waitress", "--listen=0.0.0.0:8080", "--trusted-proxy=172.29.67.2", "--trusted-proxy-headers=x-forwarded-for x-forwarded-proto", "--clear-untrusted-proxy-headers", "--max-request-header-size=16384", "--max-request-body-size=65536", "--channel-timeout=30", "--call", "backend.app:create_app"]
+    networks:
+      edge:
+        ipv4_address: 172.29.67.3
+      database: {}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8080/api/health', timeout=2).close()"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  proxy:
+    image: nginx:stable-alpine
+    ports: ["127.0.0.1:18443:443"]
+    volumes:
+      - ./ops/staging/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ${STAGING_TLS_DIR:-./.secrets/staging-tls}/server.pem:/etc/nginx/tls/server.pem:ro
+      - ${STAGING_TLS_DIR:-./.secrets/staging-tls}/server.key:/etc/nginx/tls/server.key:ro
+    networks:
+      edge:
+        ipv4_address: 172.29.67.2
+    depends_on:
+      web:
+        condition: service_healthy
+    restart: unless-stopped
+    logging: *bounded-logs
+
+networks:
+  edge:
+    ipam:
+      config: [{subnet: 172.29.67.0/28}]
+  database:
+    internal: true
+
+volumes:
+  staging-data:
