@@ -2,6 +2,8 @@
 
 ## v1.0.0 · Local release · 2026-11-30
 
+The tagged commit passed all three [GitHub Actions jobs](https://github.com/Monsyerz/pixel_space_game/actions/runs/46511147425).
+
 ### Phase 7 · Local release readiness
 
 - Added opt-in loopback HTTPS staging with trusted proxy forwarding, ingress auth limits, and bounded logs.
@@ -81,9 +83,3 @@
 
 - Browser verification used headless Edge and touch emulation. Physical phones, other browsers, and extended high-difficulty runs still need playtesting.
 - Six 180-second scripted simulations and dedicated saturation checks exercised combat and effect budgets. Human survival difficulty, physical-device frame rates, and pickup timing across a wider range of runs still need measurement.
-
-### Recommended next features
-
-1. Playtest the Hangar economy and drone pricing over multiple natural runs.
-2. Playtest the early encounters with each starter and tune pickup pacing using observed survival and time to a second weapon.
-3. Add distinct original audio cues for elite lock-on, boss Overdrive, hits and pickups.

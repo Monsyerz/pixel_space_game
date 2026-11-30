@@ -76,24 +76,44 @@ archive tools restore into a new database and verify the migration head.
 See [the local release handoff](LOCAL_RELEASE.md) for commands, tests, and
 known limitations.
 
-## Phase 5 handoff
+## Gameplay progression
 
-- The hardened backend base is `b440151`; both jobs passed on
-  [GitHub Actions](https://github.com/Monsyerz/pixel_space_game/actions/runs/46202857970).
-- Phase 5 was pushed to [`feat/player-engagement`](https://github.com/Monsyerz/pixel_space_game/tree/feat/player-engagement)
-  and verified at `d79035feac9283debfb2fec9c6404e24572089bf`.
-- Both [hosted jobs](https://github.com/Monsyerz/pixel_space_game/actions/runs/46203847544)
-  passed. CI built the image, started Compose, validated Alembic, ran the
-  PostgreSQL and Chromium suites, and verified persistence after restarting
-  both the database and web containers. No CI fixes were needed.
-- To play on a development machine, use the startup instructions in
-  [README.md](README.md), sign in, and open **Pilot Records** from the menu
-  or Hangar.
-- Leaderboards and the Phase 5 career history begin with accepted Phase 5
-  account runs. Legacy records stay in personal saves. Combat reports are
-  client-supplied and plausibility-checked, which limits their use for
-  competitive play with prizes.
-- The app has not been deployed publicly. Local HTTPS and synthetic restore
-  were later verified in Phase 7. A recovery drill on a production host and
-  physical-device playtesting remain unverified. See the
-  [deployment roadmap](DEPLOYMENT.md).
+Earn coins from kills, bosses, and pickups. In the Hangar, spend those coins on
+upgrades and unlocks. Buying an item unlocks it permanently. Equip it separately
+to activate it. All six weapons are free to equip.
+
+Permanent pilot upgrades improve hull, damage, fire rate, movement, starting
+shield charges, XP gain, and coin rewards. The Hangar shows the next bonus and
+price. Every 20 XP grants a temporary upgrade to the starting weapon. These XP
+upgrades stack with duplicate pickups for that weapon and reset at the end of
+the run. Permanent pilot and weapon upgrades apply to each new run.
+
+The Attack Drone adds short-range damage, the Guardian Drone periodically
+blocks damage, and the Collector Drone pulls in nearby pickups. Existing Scout
+Wing ownership unlocks the Attack Drone.
+
+### Weapon evolution
+
+Open **Hangar → Weapon Evolution** to see recipes, effects, and discoveries.
+Choose a starter under **Start Game**. You evolve a weapon automatically when
+it reaches run level +3 and its partner reaches run level +1. Both weapons
+stay equipped. Permanent Hangar levels do not count toward the recipe.
+
+Every 20 XP gives the starter a run level. Duplicate pickups level their own
+weapon. Every 12 kills, a missing starter partner is guaranteed to drop if
+one is not already on screen. Pick it up to equip it. Once the starter reaches
++3, its owned partner automatically trains to +1 if needed. You can evolve
+other weapons through duplicate pickups. The weapon changes reset each run,
+and Codex discoveries stay saved.
+
+| Weapon at +3 | Partner at +1 | Evolution |
+| --- | --- | --- |
+| Laser | Lightning Strike | Twin Pulse fires two piercing bolts. |
+| Shotgun | Plasma Cannon | Nova Burst fires a wider fan of piercing pellets with longer travel. |
+| Lightning Strike | Railgun | Feedback Storm chains to two extra targets and echoes on the first. |
+| Rocket Launcher | Shotgun | Scatterhead blasts enemies and launches three fragments toward fresh targets. |
+| Railgun | Laser | Quantum Rail gains up to 45% extra damage as each shot pierces targets. |
+| Plasma Cannon | Rocket Launcher | Aftershock Plasma produces a delayed second blast. |
+
+The first boss arrives after the active encounter ends past 420 km. Another
+boss is scheduled 600 km after each spawn.

@@ -99,7 +99,7 @@ accidental changes and offers limited protection against disk failure.
 ## Verification and release gates
 
 - Run the existing development regression tests and Compose restart check
-  described in [README](README.md). Use an isolated project and volume.
+  described in the testing section below. Use an isolated project and volume.
 - Run  `pwsh -NoProfile -File tests/staging-integration.ps1` for the full local TLS
   suite. It creates an isolated Compose project, verifies cookies, origin
   checks, peer attribution, limits, and role grants, then exercises archive
@@ -132,3 +132,107 @@ before relying on it. For a compatible schema, rollback can reuse the previous
 known-good image. For an incompatible migration, prefer a forward repair or
 verify a restored database independently before switching traffic. See
 [DEPLOYMENT.md](DEPLOYMENT.md) for the public deployment roadmap.
+
+## Move an existing guest save
+
+- On the same game URL, sign into a new account and choose **Copy Guest Save**.
+- If the save is under another URL or in a local copy of the game, open
+  **Account → Export Guest Save** there. In the Flask-hosted game, choose
+  **Import Save File** after signing in.
+- Import is available before starting a run, choosing an online loadout, or
+  making purchases. It copies recognized progress and clamps imported currency
+  to 1,000,000 coins. The original browser save stays available in guest mode.
+
+Account coins are credited when the server accepts the end-of-run summary. If
+the connection drops, use **Account → Retry Run Save**. Claim retries are
+idempotent. Starting an account run in another tab or device replaces the
+prior unfinished run, so use one active run per account.
+
+## Manual account and loadout checks
+
+If registration or sign-in fails, read the message beside the account form
+actions. A rate-limited action stays disabled until the server retry interval
+ends. The other action uses its own quota. Well-formed registrations are
+limited to ten attempts per source per ten minutes. See the [deployment
+roadmap](DEPLOYMENT.md#client-attribution-and-ingress-limits) for Docker source
+attribution and remaining abuse-protection limits.
+
+For Phase 6 acceptance, open **Account** and test a short registration password,
+a valid registration with a fresh username, and a sign-in with the wrong
+password. On a narrow viewport, scroll to the buttons, submit, then use
+**Back → Account** and confirm the heading is visible again. Press Tab from
+the heading to reach Username, then Password. In **Start Game**, check that
+the support choices and actions share the same edges and that **Start** and
+**Back** have equal widths. Test 320 × 568, 375 × 667, 390 × 844, 464 × 812,
+768 × 1024, and 1920 × 1080.
+
+## Save persistence and test commands
+
+The standard Compose stack stores PostgreSQL data in the named `player-data`
+volume. Use `docker compose stop` to keep data between sessions. Before changing
+the PostgreSQL major version, make a verified backup. Guest saves belong to the
+current browser profile and game URL. Export them before clearing site data.
+
+Use a disposable database for backend tests. Set `PSA_TEST_DATABASE_URL` to a
+disposable PostgreSQL URL for real concurrency tests. Without it, the suite
+uses temporary SQLite and skips PostgreSQL-only checks.
+
+```sh
+python -m pip install -r requirements.txt
+python -m unittest discover -s tests -p "test_backend.py" -v
+node tests/catalog.cjs
+node --test tests/progression.test.cjs
+```
+
+With Playwright available, run the browser suites against a disposable
+deployment. Set `PSA_TEST_BASE_URL` to its URL for account tests and
+`PSA_PLAYWRIGHT` to a Playwright module path if needed. The default browser
+channel is Edge. Set `PSA_BROWSER=chrome` for installed Chrome.
+
+```sh
+node --test tests/browser.cjs tests/account-browser.cjs
+```
+
+The [CI workflow](.github/workflows/game-ci.yml) runs three jobs on GitHub-hosted
+Ubuntu. It uses isolated credentials, Compose projects, and volumes, and
+requires no production secrets.
+
+## Run without Docker
+
+Install the requirements and set `DATABASE_URL` to a PostgreSQL URL using
+`postgresql+psycopg://`. From the checkout:
+
+```sh
+python -m alembic upgrade head
+python -m waitress --listen=127.0.0.1:8080 --call backend.app:create_app
+```
+
+## Windows container integration
+
+If Docker is missing, open PowerShell as administrator and run
+`wsl --install`. Restart Windows, finish Ubuntu's first-run prompt, and run
+`wsl --update` and `wsl --version`. Install Docker Desktop using the WSL 2
+backend, launch it, and confirm that `docker info --format '{{.OSType}}'`
+prints `linux`. See the
+[Microsoft WSL instructions](https://learn.microsoft.com/en-us/windows/wsl/install)
+and [Docker Desktop Windows instructions](https://docs.docker.com/desktop/setup/install/windows-install/).
+
+From the checkout in PowerShell 7.4 or later, run the integration script with
+Python, Node.js, Edge, and Playwright available. For an isolated Playwright
+install, run the following in the same PowerShell session:
+
+```powershell
+$playwrightDir = Join-Path $env:TEMP 'pixel-space-assault-test-tools'
+npm install --prefix $playwrightDir --no-save playwright
+$env:PSA_PLAYWRIGHT = Join-Path $playwrightDir 'node_modules/playwright'
+```
+
+```powershell
+pwsh -NoProfile -File tests/container-integration.ps1
+```
+
+The script builds and starts a separate Compose project on port 18080, checks
+the applied migration and the PostgreSQL schema, runs the browser suite against
+the container, then restarts the database and web containers and verifies an
+existing account, purchase, and run claim. It uses a separate QA volume. The
+script stops the QA services after the check and keeps the volume for inspection.

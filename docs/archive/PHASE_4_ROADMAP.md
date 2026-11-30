@@ -1,5 +1,7 @@
 # Phase 4 — Endless Run Progression
 
+> Historical design record. See the [v1.0.0 overview](../../README.md) for shipped functionality.
+
 This roadmap preserves the approved direction for Pixel Space Assault's next development phase. Phase 4 must be implemented conservatively, in small reviewable tasks, without changing multiple progression systems at once.
 
 ## Core design

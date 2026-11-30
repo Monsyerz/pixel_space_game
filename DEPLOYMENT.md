@@ -22,7 +22,7 @@ Same-origin request design and rate limiting references are available in the
 [OWASP CSRF prevention guide](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html)
 and [OWASP authentication guide](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html).
 
-## Phase 6 pre-release considerations
+## Client attribution and ingress limits
 
 A local Docker Desktop probe showed that requests to published ports via
 localhost and 127.0.0.1 reached Waitress through the same bridge peer.
@@ -36,7 +36,8 @@ Malformed registrations are rejected before hashing and quota writes.
 The existing same-origin JSON rules and request size limits still apply,
 but they do not cap the volume of small malformed requests. Before public
 launch, apply request-rate and connection limits at ingress and verify they
-cover malformed traffic as well as well-formed signup attempts. Rehearse
+cover malformed traffic as well as well-formed signup attempts. The optional
+HTTPS staging stack already exercises these controls locally. Rehearse
 HTTPS staging and database backup restoration before publishing.
 
 ## 1. Provision staging
