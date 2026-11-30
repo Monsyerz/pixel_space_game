@@ -38,6 +38,7 @@ try {
     docker @stack exec -T -e PYTHONPATH=/app -e POSTGRES_DB=restore_acceptance web python /tmp/staging_roles.py --verify-restored $fixture
     docker @stack restart db web proxy
     docker @stack up -d --no-build --wait --wait-timeout 90
+    docker @stack cp tests/staging_roles.py web:/tmp/staging_roles.py
     docker @stack exec -T -e PYTHONPATH=/app web python /tmp/staging_roles.py --verify-restored $fixture
     python -c "import ssl, urllib.request; assert urllib.request.urlopen('https://localhost:18443/api/health', context=ssl.create_default_context(cafile='.secrets/staging-tls/ca.pem')).status == 200; print('Verified HTTPS health after restart')"
 } catch {
